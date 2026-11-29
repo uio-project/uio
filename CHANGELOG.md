@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+## [0.2.1] - 2026-11-29
+
 ### Added
 
 - Read-only agents on current Claude models (#359):
@@ -63,8 +66,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **A final answer is finished.** A provider stops a reply at `max_tokens` without saying so
     in the text, and thinking counts toward the limit. uio took such a reply for a complete
     answer and reported success. It now asks for the rest, up to three times, and joins the
-    parts at the start of the line that was cut. An answer that is still cut off ends the run
-    with an error (exit status 1) and is never returned as a finished one.
+    parts at the start of the line that was cut, which keeps its indentation. An answer that
+    is still cut off ends the run with an error (exit status 1) and is never returned as a
+    finished one.
   - **A cut-off tool call is not run.** A reply that ran out of room with tool calls in it gets
     an error result for each call, and the model makes the calls again.
   - **Anthropic requests are streamed.** The SDK refused a plain request with `max_tokens` above
@@ -100,6 +104,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bundled examples and remote registry discovery
 - Full documentation suite in `docs/`
 
-[Unreleased]: https://github.com/uio-project/uio/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/uio-project/uio/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/uio-project/uio/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/uio-project/uio/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/uio-project/uio/releases/tag/v0.1.0
