@@ -184,6 +184,18 @@ def test_the_white_space_at_the_cut_is_not_lost(tmp_path):
     assert run(client, tmp_path) == "146 21316\n147 21609\n148 21904"
 
 
+def test_an_indented_line_keeps_its_indentation_across_the_cut(tmp_path):
+    # The line written again came back without its indentation, as the start of a reply often
+    # does. Joined as it came, the nested item became a top-level one and the code lost its block.
+    client = scripted_client(
+        cut("- parent\n  - child that was cu"), whole("- child that was cut here\n  - next child")
+    )
+    assert run(client, tmp_path) == "- parent\n  - child that was cut here\n  - next child"
+
+    client = scripted_client(cut("def f(x):\n    return x +"), whole("    return x + 1\n"))
+    assert run(client, tmp_path) == "def f(x):\n    return x + 1\n"
+
+
 def test_an_answer_cut_off_several_times_is_joined_in_order(tmp_path):
     client = scripted_client(cut("one\ntw"), cut("two\nthr"), cut("three\nfo"), whole("four"))
     assert run(client, tmp_path) == "one\ntwo\nthree\nfour"
@@ -239,7 +251,13 @@ def test_an_answer_still_cut_off_after_every_continuation_is_an_error(tmp_path):
     [
         ("a\nb", "b and more\nc", "a\nb and more\nc"),  # the cut line, written again
         ("a\nb", "\n\nb and more", "a\nb and more"),  # leading blank lines do not hide it
-        ("a\n  b", "b and more", "a\nb and more"),  # indentation at the cut is not compared
+        # The cut line keeps its own indentation, whether the line written again carries it,
+        # drops it or changes it: a nested list item or a line of code must not move.
+        ("a\n  b", "b and more", "a\n  b and more"),
+        ("a\n  b", "  b and more\n  c", "a\n  b and more\n  c"),
+        ("a\n  b", "      b and more", "a\n  b and more"),
+        ("a\n\tb", "b and more", "a\n\tb and more"),
+        ("  only li", "only line", "  only line"),
         ("a\nb c", "d e", "a\nb cd e"),  # carried on in mid-line: joined as it is
         ("a\nb\n", "c", "a\nb\nc"),  # the cut fell after a line break
         ("", "all of it", "all of it"),

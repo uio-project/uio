@@ -300,13 +300,18 @@ def _join_at_line(written: str, more: str) -> str:
     The continuation was asked to write the cut-off line again from its beginning. If it did,
     that line is dropped from what was written and the continuation follows the line break before
     it, so nothing is lost or doubled whatever became of the white space at the cut. If it carried
-    on in mid-line instead, the two are joined as they are."""
+    on in mid-line instead, the two are joined as they are.
+
+    The line keeps the indentation it was first written with. A reply often starts without its
+    leading white space, so the line written again cannot be trusted for it, and a nested list
+    item or a line of code that lost its indentation would mean something else."""
     if not written.strip():
         return more
     head, sep, line = written.rpartition("\n")
     probe = line.strip()[:_SEAM_PROBE_CHARS]
     if probe and more.lstrip().startswith(probe):
-        return head + sep + more.lstrip()
+        indent = line[: len(line) - len(line.lstrip())]
+        return head + sep + indent + more.lstrip()
     return written + more
 
 
