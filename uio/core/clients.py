@@ -57,6 +57,9 @@ class LLMResponse(NamedTuple):
     text: str | None
     tool_calls: list[ToolCall]
     usage: TokenUsage | None = None
+    # The provider stopped this reply at its output limit, not because the model was done: the
+    # text may end mid-sentence, and the arguments of a tool call may be incomplete.
+    truncated: bool = False
 
 
 class LLMClient(ABC):
@@ -171,7 +174,13 @@ class GeminiClient(LLMClient):
                 prompt_tokens=getattr(um, "prompt_token_count", 0) or 0,
                 completion_tokens=getattr(um, "candidates_token_count", 0) or 0,
             )
-        return LLMResponse(text="\n".join(text_parts) or None, tool_calls=calls, usage=usage)
+        finish = getattr(resp.candidates[0], "finish_reason", None)
+        return LLMResponse(
+            text="\n".join(text_parts) or None,
+            tool_calls=calls,
+            usage=usage,
+            truncated=getattr(finish, "name", finish) == "MAX_TOKENS",
+        )
 
     def append_user_text(self, history: list, text: str) -> None:
         history.append({"role": "user", "parts": [{"text": text}]})
@@ -264,7 +273,12 @@ class OpenAIClient(LLMClient):
                 prompt_tokens=resp.usage.prompt_tokens,
                 completion_tokens=resp.usage.completion_tokens,
             )
-        return LLMResponse(text=msg.content, tool_calls=calls, usage=usage)
+        return LLMResponse(
+            text=msg.content,
+            tool_calls=calls,
+            usage=usage,
+            truncated=resp.choices[0].finish_reason == "length",
+        )
 
     def append_turn(
         self,
@@ -380,7 +394,10 @@ class AnthropicClient(LLMClient):
                 kwargs["thinking"] = {"type": "enabled", "budget_tokens": budget}
         if not tools_enabled:
             kwargs["tool_choice"] = {"type": "none"}
-        resp = self._client.messages.create(
+        # Streamed, and read as one message once it has ended. The SDK refuses a plain request
+        # whose max_tokens could run past its ten-minute timeout, which is any value above about
+        # 21,000, and a long answer after long thinking needs more room than that.
+        with self._client.messages.stream(
             model=self._model,
             max_tokens=self._max_tokens,
             # The tools and the system prompt are the same every turn: cached once, read after.
@@ -388,9 +405,11 @@ class AnthropicClient(LLMClient):
             tools=self._tools,
             messages=with_cache_breakpoint(history),
             **kwargs,
-        )
+        ) as stream:
+            resp = stream.get_final_message()
         self._last_raw_content = [serialize_anthropic_block(b) for b in resp.content]
-        text = next((b.text for b in resp.content if b.type == "text"), None)
+        # Every text block, in order: thinking between two of them must not drop the second.
+        text = "".join(b.text for b in resp.content if b.type == "text") or None
         calls = [
             ToolCall(name=b.name, args=b.input, call_id=b.id)
             for b in resp.content
@@ -404,7 +423,12 @@ class AnthropicClient(LLMClient):
                 cache_read_tokens=getattr(resp.usage, "cache_read_input_tokens", 0) or 0,
                 cache_write_tokens=getattr(resp.usage, "cache_creation_input_tokens", 0) or 0,
             )
-        return LLMResponse(text=text, tool_calls=calls, usage=usage)
+        return LLMResponse(
+            text=text,
+            tool_calls=calls,
+            usage=usage,
+            truncated=getattr(resp, "stop_reason", None) == "max_tokens",
+        )
 
     def append_turn(
         self,

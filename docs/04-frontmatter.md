@@ -213,6 +213,8 @@ max_tokens: 32000
 ---
 ```
 
+The limit covers the model's thinking as well as its answer, so a long answer after long reasoning can run out of room. When a final answer is cut off at the limit, uio asks the model for the rest, up to three times, and joins the parts. An answer that is still cut off after that ends the run with an error: it is never returned as a finished answer. Raising `max_tokens` saves the extra requests.
+
 See `docs/07-providers.md` for full details on Anthropic token budgets and extended thinking.
 
 ### `guardrails`
