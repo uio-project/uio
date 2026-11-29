@@ -58,8 +58,13 @@ def make_client(model: str, complexity: str = "large") -> tuple[AnthropicClient,
         cache_read_input_tokens=900,
         cache_creation_input_tokens=40,
     )
-    api.messages.create.return_value = SimpleNamespace(
-        content=[SimpleNamespace(type="text", text="done")], usage=usage
+    # The client streams, and reads the message once the stream has ended.
+    api.messages.stream.return_value.__enter__.return_value.get_final_message.return_value = (
+        SimpleNamespace(
+            content=[SimpleNamespace(type="text", text="done")],
+            usage=usage,
+            stop_reason="end_turn",
+        )
     )
     client._client = api
     return client, api
@@ -68,13 +73,13 @@ def make_client(model: str, complexity: str = "large") -> tuple[AnthropicClient,
 def test_a_current_model_gets_adaptive_thinking_and_an_old_one_a_budget():
     client, api = make_client("claude-opus-5-5")
     client.chat("sys", [{"role": "user", "content": "go"}])
-    assert api.messages.create.call_args.kwargs["thinking"] == {"type": "adaptive"}
+    assert api.messages.stream.call_args.kwargs["thinking"] == {"type": "adaptive"}
     client, api = make_client("claude-haiku-4-5-20251001")
     client.chat("sys", [{"role": "user", "content": "go"}])
-    assert api.messages.create.call_args.kwargs["thinking"]["type"] == "enabled"
+    assert api.messages.stream.call_args.kwargs["thinking"]["type"] == "enabled"
     client, api = make_client("claude-opus-5-5", complexity="small")
     client.chat("sys", [{"role": "user", "content": "go"}])
-    assert "thinking" not in api.messages.create.call_args.kwargs
+    assert "thinking" not in api.messages.stream.call_args.kwargs
 
 
 def test_the_system_prompt_and_the_newest_message_carry_cache_breakpoints():
@@ -92,7 +97,7 @@ def test_the_system_prompt_and_the_newest_message_carry_cache_breakpoints():
     ]
     stored = json.dumps(history)
     client.chat("sys", history)
-    kwargs = api.messages.create.call_args.kwargs
+    kwargs = api.messages.stream.call_args.kwargs
     assert kwargs["system"] == [
         {"type": "text", "text": "sys", "cache_control": {"type": "ephemeral"}}
     ]
@@ -115,9 +120,9 @@ def test_a_breakpoint_on_a_plain_text_message():
 def test_a_turn_with_tools_off_says_so_to_the_api():
     client, api = make_client("claude-opus-5-5")
     client.chat("sys", [{"role": "user", "content": "go"}], tools_enabled=False)
-    assert api.messages.create.call_args.kwargs["tool_choice"] == {"type": "none"}
+    assert api.messages.stream.call_args.kwargs["tool_choice"] == {"type": "none"}
     client.chat("sys", [{"role": "user", "content": "go"}])
-    assert "tool_choice" not in api.messages.create.call_args.kwargs
+    assert "tool_choice" not in api.messages.stream.call_args.kwargs
 
 
 def test_cached_tokens_are_reported_apart():

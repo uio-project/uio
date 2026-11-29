@@ -34,6 +34,17 @@ class IdentityError(Exception):
     """Raised when VCS identity configuration or authentication fails."""
 
 
+class TruncatedAnswerError(Exception):
+    """The final answer was still cut off at the output limit after every continuation.
+
+    ``partial`` holds what was written, so a caller can keep it as an unfinished answer. It must
+    never be taken for a finished one."""
+
+    def __init__(self, message: str, partial: str) -> None:
+        super().__init__(message)
+        self.partial = partial
+
+
 class ProviderExhaustedError(Exception):
     """Raised when all configured LLM providers have been tried and failed."""
 
@@ -234,6 +245,103 @@ FINAL_TURN_NOTE = (
     "Give your final answer now, from what you have already found, in the form your instructions "
     "ask for. Say plainly what you did not get to."
 )
+
+# A provider stops a reply at its output limit (max_tokens) without saying so in the text, and
+# thinking counts toward that limit: a long answer after long thinking ends mid-sentence.
+#
+# The continuation starts the cut-off line again instead of carrying on in mid-line. Where a reply
+# is cut is a token boundary, and the white space there is not reliably kept on either side: a
+# continuation in mid-line was seen to turn "147 21609" into "14721609". A seam at the start of a
+# line loses nothing.
+CONTINUE_NOTE = (
+    "Your answer was cut off at the output limit, in the middle of the line shown below. Write "
+    "that line again from its beginning, in full, and carry on from there to the end of the "
+    "answer. Do not repeat anything that came before that line, do not start over, and do not "
+    "mention the interruption.\n\nThe line that was cut off:\n{line}"
+)
+
+CONTINUE_AFTER_LINE_NOTE = (
+    "Your answer was cut off at the output limit, after the line shown below. Carry on with what "
+    "follows that line, to the end of the answer. Do not repeat that line or anything before "
+    "it, do not start over, and do not mention the interruption.\n\nThe last line you wrote:\n"
+    "{line}"
+)
+
+RESTART_NOTE = (
+    "Your reply was cut off at the output limit before any of the answer was written. Give your "
+    "answer now, and keep the reasoning before it short."
+)
+
+CUT_OFF_CALL_NOTE = (
+    "[not run: this reply was cut off at the output limit, so the arguments of this call may be "
+    "incomplete. Make the call again, with less text before it.]"
+)
+
+_MAX_CONTINUATIONS = 3
+# How much of the cut-off line a continuation must repeat to count as having started it again.
+_SEAM_PROBE_CHARS = 40
+
+
+def _continue_note(written: str) -> str:
+    """What to ask for after ``written``, an answer the provider cut off."""
+    if not written.strip():
+        return RESTART_NOTE
+    head, _, line = written.rpartition("\n")
+    if line.strip():
+        return CONTINUE_NOTE.format(line=line)
+    # The cut fell just after a line break: the last line is whole.
+    last = next((ln for ln in reversed(head.splitlines()) if ln.strip()), "")
+    return CONTINUE_AFTER_LINE_NOTE.format(line=last)
+
+
+def _join_at_line(written: str, more: str) -> str:
+    """Join a cut-off answer and its continuation.
+
+    The continuation was asked to write the cut-off line again from its beginning. If it did,
+    that line is dropped from what was written and the continuation follows the line break before
+    it, so nothing is lost or doubled whatever became of the white space at the cut. If it carried
+    on in mid-line instead, the two are joined as they are."""
+    if not written.strip():
+        return more
+    head, sep, line = written.rpartition("\n")
+    probe = line.strip()[:_SEAM_PROBE_CHARS]
+    if probe and more.lstrip().startswith(probe):
+        return head + sep + more.lstrip()
+    return written + more
+
+
+def _complete_answer(client, system_prompt: str, history: list, response, totals) -> str:
+    """The final answer in full.
+
+    While the provider cuts the answer at its output limit, what was written so far goes into the
+    history and the model is asked for the rest, with every tool off. An answer that is still cut
+    off after ``_MAX_CONTINUATIONS`` requests raises ``TruncatedAnswerError``: a caller must be
+    able to tell an unfinished answer from a finished one."""
+    answer = response.text or ""
+    asked = 0
+    while response.truncated:
+        if asked == _MAX_CONTINUATIONS:
+            raise TruncatedAnswerError(
+                f"the answer was still cut off at the output limit after {asked} continuations:"
+                " raise max_tokens for this agent",
+                answer,
+            )
+        asked += 1
+        print(
+            "  [truncated] the answer was cut off at the output limit:"
+            f" asking for the rest ({asked} of {_MAX_CONTINUATIONS})"
+        )
+        if response.text:
+            # Only a turn that holds text goes into the history: one that is all reasoning is
+            # not a turn to carry on from.
+            client.append_turn(history, response, [])
+        client.append_user_text(history, _continue_note(answer))
+        response = client.chat(system=system_prompt, history=history, tools_enabled=False)
+        totals.add(response.usage)
+        if response.text:
+            print(response.text)
+        answer = _join_at_line(answer, response.text or "")
+    return answer
 
 
 def resolve_builtin_tools(frontmatter: dict) -> tuple[str, ...]:
@@ -566,10 +674,17 @@ def run_agent(
                         print(response.text)
 
                     if not response.tool_calls:
+                        try:
+                            answer = _complete_answer(
+                                client, system_prompt, history, response, totals
+                            )
+                        except TruncatedAnswerError:
+                            _ledger()
+                            raise
                         print("\n✅ Agent finished.")
                         _ledger()
                         _clean_exit = True
-                        return response.text or ""
+                        return answer
 
                     if guardrail_max_cost is not None:
                         running_cost = estimate_cost_usd(
@@ -586,6 +701,21 @@ def run_agent(
                                 f"max_cost_usd {guardrail_max_cost} exceeded"
                                 f" (running cost ${running_cost:.6f})"
                             )
+
+                    if response.truncated:
+                        # The reply ran out of room inside a tool call, or just before one: what
+                        # arrived may be half a call. Running it would act on arguments the model
+                        # never finished writing.
+                        print(
+                            "  [truncated] the reply was cut off at the output limit before its"
+                            " tool calls were complete: none was run"
+                        )
+                        client.append_turn(
+                            history,
+                            response,
+                            [(tc, CUT_OFF_CALL_NOTE) for tc in response.tool_calls],
+                        )
+                        continue
 
                     tool_results = []
                     for tc in response.tool_calls:
@@ -625,12 +755,20 @@ def run_agent(
                         system=system_prompt, history=history, tools_enabled=False
                     )
                     totals.add(response.usage)
-                    if response.text and not response.tool_calls:
-                        print(response.text)
+                    if (response.text or response.truncated) and not response.tool_calls:
+                        if response.text:
+                            print(response.text)
+                        try:
+                            answer = _complete_answer(
+                                client, system_prompt, history, response, totals
+                            )
+                        except TruncatedAnswerError:
+                            _ledger()
+                            raise
                         print("\n✅ Agent finished on its final turn.")
                         _ledger()
                         _clean_exit = True
-                        return response.text
+                        return answer
                 print("   Stopping.")
                 print(
                     f"   The agent did not finish. Increase max_iterations{'_large' if resolved_complexity == 'large' else ''}"
@@ -640,7 +778,8 @@ def run_agent(
                 _clean_exit = True
                 return None
 
-            except GuardrailError:
+            except (GuardrailError, TruncatedAnswerError):
+                # Not a provider failure: another provider would be cut off the same way.
                 raise
             except Exception as e:
                 print(

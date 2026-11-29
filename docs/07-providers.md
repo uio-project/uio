@@ -154,6 +154,15 @@ max_tokens: 8192
 ---
 ```
 
+Requests to Anthropic are streamed and read as one message at the end, so a value well above the default works: the SDK refuses a plain request whose `max_tokens` could run past its ten-minute timeout.
+
+#### A reply cut off at the limit
+
+A provider stops a reply at `max_tokens` without saying so in the text. uio reads the reason every reply ended (`max_tokens` on Anthropic, `length` on OpenAI-compatible providers, `MAX_TOKENS` on Gemini) and acts on it:
+
+- **A final answer** is asked for again, with every tool off, up to three times. The model is told which line was cut and writes that line again from its beginning, and the parts are joined there. If the answer is still cut off, the run ends with an error and exit status 1. Half an answer is never handed on as a whole one.
+- **A reply with tool calls in it** runs none of them: the arguments of the last call may be incomplete. Each call gets an error result, and the model makes the calls again.
+
 ---
 
 ## OpenAI

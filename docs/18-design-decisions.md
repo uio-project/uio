@@ -36,6 +36,17 @@ and integrations is the right one.
 
 Newest first.
 
+**2026-11-29 — A cut-off answer is continued from the start of the cut line, and an unfinished one is an error (core, #361).**
+A reply stopped at `max_tokens` used to be returned as the finished answer. Three ways to
+handle it were weighed. Raising the limit alone makes the cut rarer and leaves it silent.
+Failing at once is honest and throws away a long answer that was nearly done. Continuing was
+chosen, with an error once three continuations are spent, so a caller always knows whether it
+holds a whole answer. The continuation writes the cut-off line again from its beginning
+instead of carrying on in mid-line: a reply is cut at a token boundary, the white space there
+is not reliably kept on either side, and a first version that joined in mid-line turned
+`147 21609` into `14721609` in a real run. A reply cut off with tool calls in it runs none of
+them, because the arguments that arrived may be half of what the model meant to write.
+
 **2026-07-01 — Roadmap restructure: 1.0 after fleet; GitOps-on-a-queue cluster architecture; evals as CI artifacts (core, #296).**
 Expanded the roadmap from four milestones to six and moved the 1.0 cut *after*
 the server/cluster work: `v0.3` refocused as *Editor, CI & Evals*, `v0.4` as

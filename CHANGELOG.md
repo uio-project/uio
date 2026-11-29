@@ -59,6 +59,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Extended thinking on current Claude models (#359): a `complexity: large` run sent a fixed
   `budget_tokens`, which Claude 4.7 and later refuse with a 400. Claude 4.6 and later now get
   adaptive thinking; older models keep the budget.
+- A reply cut off at the output limit (#361):
+  - **A final answer is finished.** A provider stops a reply at `max_tokens` without saying so
+    in the text, and thinking counts toward the limit. uio took such a reply for a complete
+    answer and reported success. It now asks for the rest, up to three times, and joins the
+    parts at the start of the line that was cut. An answer that is still cut off ends the run
+    with an error (exit status 1) and is never returned as a finished one.
+  - **A cut-off tool call is not run.** A reply that ran out of room with tool calls in it gets
+    an error result for each call, and the model makes the calls again.
+  - **Anthropic requests are streamed.** The SDK refused a plain request with `max_tokens` above
+    about 21,000 before it was sent, so raising the limit in the frontmatter failed.
+  - **Every text block of an Anthropic reply is kept**, not only the first.
 
 
 ## [0.2.0] - 2026-06-29
