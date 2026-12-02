@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from functools import partial
+
 import fnmatch
 import glob as _glob
 import json
@@ -18,7 +21,7 @@ from uio.core.ledger import DEFAULT_LEDGER_PATH, estimate_cost_usd, write_cost_l
 from uio.core.mcp import make_mcp_clients
 from uio.core.memory import build_memory_section, clear_session_memory, estimate_tokens
 from uio.core.routing import infer_complexity, select_model, select_provider_chain
-from uio.core.tools import DEFAULT_TIMEOUT, TOOL_SCHEMA, execute_tool
+from uio.core.tools import BUILTIN_TOOLS, DEFAULT_BUILTIN_TOOLS, DEFAULT_TIMEOUT, execute_tool
 from uio.core.vcs import build_tool_alias_section
 from uio.schema.parser import parse_definition_file
 
@@ -29,6 +32,17 @@ class GuardrailError(Exception):
 
 class IdentityError(Exception):
     """Raised when VCS identity configuration or authentication fails."""
+
+
+class TruncatedAnswerError(Exception):
+    """The final answer was still cut off at the output limit after every continuation.
+
+    ``partial`` holds what was written, so a caller can keep it as an unfinished answer. It must
+    never be taken for a finished one."""
+
+    def __init__(self, message: str, partial: str) -> None:
+        super().__init__(message)
+        self.partial = partial
 
 
 class ProviderExhaustedError(Exception):
@@ -182,10 +196,199 @@ def _inject_vcs_identity(frontmatter: dict) -> str | None:
     return role
 
 
+@dataclass
+class _Totals:
+    """The tokens of one run so far, by kind."""
+
+    prompt: int = 0
+    completion: int = 0
+    cache_read: int = 0
+    cache_write: int = 0
+
+    def add(self, usage) -> None:
+        if usage:
+            self.prompt += usage.prompt_tokens
+            self.completion += usage.completion_tokens
+            self.cache_read += usage.cache_read_tokens
+            self.cache_write += usage.cache_write_tokens
+
+
+def _record_cost(
+    agent_name: str,
+    provider: str,
+    model: str,
+    totals: _Totals,
+    ledger_path: str,
+    workflow: str | None,
+    workflow_run_id: str | None,
+    cost_callback,
+) -> None:
+    """Write the run's ledger entry and tell the caller what it cost."""
+    write_cost_ledger(
+        agent_name,
+        provider,
+        model,
+        totals.prompt,
+        totals.completion,
+        ledger_path,
+        workflow=workflow,
+        workflow_run_id=workflow_run_id,
+        cache_read_tokens=totals.cache_read,
+        cache_write_tokens=totals.cache_write,
+    )
+    if cost_callback is not None:
+        cost_callback(agent_name, provider, model, totals.prompt, totals.completion)
+
+
+FINAL_TURN_NOTE = (
+    "You have reached the limit on tool calls for this run, and no tool will run any more. "
+    "Give your final answer now, from what you have already found, in the form your instructions "
+    "ask for. Say plainly what you did not get to."
+)
+
+# A provider stops a reply at its output limit (max_tokens) without saying so in the text, and
+# thinking counts toward that limit: a long answer after long thinking ends mid-sentence.
+#
+# The continuation starts the cut-off line again instead of carrying on in mid-line. Where a reply
+# is cut is a token boundary, and the white space there is not reliably kept on either side: a
+# continuation in mid-line was seen to turn "147 21609" into "14721609". A seam at the start of a
+# line loses nothing.
+CONTINUE_NOTE = (
+    "Your answer was cut off at the output limit, in the middle of the line shown below. Write "
+    "that line again from its beginning, in full, and carry on from there to the end of the "
+    "answer. Do not repeat anything that came before that line, do not start over, and do not "
+    "mention the interruption.\n\nThe line that was cut off:\n{line}"
+)
+
+CONTINUE_AFTER_LINE_NOTE = (
+    "Your answer was cut off at the output limit, after the line shown below. Carry on with what "
+    "follows that line, to the end of the answer. Do not repeat that line or anything before "
+    "it, do not start over, and do not mention the interruption.\n\nThe last line you wrote:\n"
+    "{line}"
+)
+
+RESTART_NOTE = (
+    "Your reply was cut off at the output limit before any of the answer was written. Give your "
+    "answer now, and keep the reasoning before it short."
+)
+
+CUT_OFF_CALL_NOTE = (
+    "[not run: this reply was cut off at the output limit, so the arguments of this call may be "
+    "incomplete. Make the call again, with less text before it.]"
+)
+
+_MAX_CONTINUATIONS = 3
+# How much of the cut-off line a continuation must repeat to count as having started it again.
+_SEAM_PROBE_CHARS = 40
+
+
+def _continue_note(written: str) -> str:
+    """What to ask for after ``written``, an answer the provider cut off."""
+    if not written.strip():
+        return RESTART_NOTE
+    head, _, line = written.rpartition("\n")
+    if line.strip():
+        return CONTINUE_NOTE.format(line=line)
+    # The cut fell just after a line break: the last line is whole.
+    last = next((ln for ln in reversed(head.splitlines()) if ln.strip()), "")
+    return CONTINUE_AFTER_LINE_NOTE.format(line=last)
+
+
+def _join_at_line(written: str, more: str) -> str:
+    """Join a cut-off answer and its continuation.
+
+    The continuation was asked to write the cut-off line again from its beginning. If it did,
+    that line is dropped from what was written and the continuation follows the line break before
+    it, so nothing is lost or doubled whatever became of the white space at the cut. If it carried
+    on in mid-line instead, the two are joined as they are.
+
+    The line keeps the indentation it was first written with. A reply often starts without its
+    leading white space, so the line written again cannot be trusted for it, and a nested list
+    item or a line of code that lost its indentation would mean something else."""
+    if not written.strip():
+        return more
+    head, sep, line = written.rpartition("\n")
+    probe = line.strip()[:_SEAM_PROBE_CHARS]
+    if probe and more.lstrip().startswith(probe):
+        indent = line[: len(line) - len(line.lstrip())]
+        return head + sep + indent + more.lstrip()
+    return written + more
+
+
+def _complete_answer(client, system_prompt: str, history: list, response, totals) -> str:
+    """The final answer in full.
+
+    While the provider cuts the answer at its output limit, what was written so far goes into the
+    history and the model is asked for the rest, with every tool off. An answer that is still cut
+    off after ``_MAX_CONTINUATIONS`` requests raises ``TruncatedAnswerError``: a caller must be
+    able to tell an unfinished answer from a finished one."""
+    answer = response.text or ""
+    asked = 0
+    while response.truncated:
+        if asked == _MAX_CONTINUATIONS:
+            raise TruncatedAnswerError(
+                f"the answer was still cut off at the output limit after {asked} continuations:"
+                " raise max_tokens for this agent",
+                answer,
+            )
+        asked += 1
+        print(
+            "  [truncated] the answer was cut off at the output limit:"
+            f" asking for the rest ({asked} of {_MAX_CONTINUATIONS})"
+        )
+        if response.text:
+            # Only a turn that holds text goes into the history: one that is all reasoning is
+            # not a turn to carry on from.
+            client.append_turn(history, response, [])
+        client.append_user_text(history, _continue_note(answer))
+        response = client.chat(system=system_prompt, history=history, tools_enabled=False)
+        totals.add(response.usage)
+        if response.text:
+            print(response.text)
+        answer = _join_at_line(answer, response.text or "")
+    return answer
+
+
+def resolve_builtin_tools(frontmatter: dict) -> tuple[str, ...]:
+    """The built-in tools an agent is offered: its ``builtin-tools:`` list, or ``run_command``
+    alone. (``tools:`` is left to the editors that share these files, as before.)"""
+    names = frontmatter.get("builtin-tools")
+    if names is None:
+        return DEFAULT_BUILTIN_TOOLS
+    if isinstance(names, str):
+        names = [names]
+    unknown = [n for n in names if n not in BUILTIN_TOOLS]
+    if unknown:
+        raise ValueError(
+            f"unknown built-in tool(s) in 'builtin-tools': {unknown} — must be from {sorted(BUILTIN_TOOLS)}"
+        )
+    return tuple(dict.fromkeys(names))
+
+
+def _build_file_tools_preamble(builtin: tuple[str, ...], has_mcp: bool) -> str:
+    """The preamble of an agent that has no shell: what it can do instead."""
+    listed = ", ".join(f"`{name}`" for name in builtin) or "none"
+    mcp_line = (
+        "\n**`mcp__<server>__*`** — native MCP tools, listed in the tool schema.\n"
+        if has_mcp
+        else ""
+    )
+    return f"""\
+## ℹ️ Runtime — Tools Available
+
+You are running inside uio. There is no shell in this run: `run_command` does not exist.
+The built-in tools you have: {listed}. They read files inside your working directory and
+nothing outside it; nothing here can change a file.
+{mcp_line}
+---
+"""
+
+
 def _build_preamble(
     has_mcp: bool,
     shell_override: str | None = None,
     vcs_provider: str | None = None,
+    builtin: tuple[str, ...] = DEFAULT_BUILTIN_TOOLS,
 ) -> str:
     """Build the runtime preamble injected before the agent system prompt.
 
@@ -197,6 +400,8 @@ def _build_preamble(
     """
     shell_name = shell_override or ("PowerShell" if sys.platform == "win32" else "bash/sh")
     alias_section = build_tool_alias_section(vcs_provider) if vcs_provider else ""
+    if "run_command" not in builtin:
+        return _build_file_tools_preamble(builtin, has_mcp) + alias_section
     if has_mcp:
         return f"""\
 ## ℹ️ Runtime — Tools Available
@@ -321,7 +526,9 @@ def run_agent(
     if not no_mcp:
         mcp_clients = make_mcp_clients(mcp_cfg or {}, plugins=mcp_plugins)
 
-    all_tools = [TOOL_SCHEMA]
+    builtin_tools = resolve_builtin_tools(frontmatter)
+    fs_root = os.getcwd()
+    all_tools = [BUILTIN_TOOLS[name] for name in builtin_tools]
     failed: list[str] = []
     for server_name, client in list(mcp_clients.items()):
         try:
@@ -345,7 +552,7 @@ def run_agent(
     if role in KNOWN_ROLES or "vcs" in _caps:
         vcs_provider = frontmatter.get("vcs-provider", "github")
 
-    preamble = _build_preamble(bool(mcp_clients), shell_override, vcs_provider)
+    preamble = _build_preamble(bool(mcp_clients), shell_override, vcs_provider, builtin_tools)
 
     memory_block = build_memory_section(memory_dir) if memory_dir else ""
     memory_suffix = ("\n\n" + memory_block.rstrip()) if memory_block else ""
@@ -368,6 +575,7 @@ def run_agent(
     guardrail_max_cost: float | None = guardrails.get("max_cost_usd")
     guardrail_max_turns: int | None = guardrails.get("max_turns")
     guardrail_deny_tools: list[str] = guardrails.get("deny_tools") or []
+    guardrail_final_turn: bool = bool(guardrails.get("final_turn", False))
 
     # max_turns from frontmatter takes precedence over the global cap.
     cap = (
@@ -432,8 +640,19 @@ def run_agent(
             print()
 
             history = client.build_history(user_message)
-            total_prompt = 0
-            total_completion = 0
+            totals = _Totals()
+            # Bound now, so the ledger names this attempt's provider and model, and its totals.
+            _ledger = partial(
+                _record_cost,
+                agent_name,
+                candidate_provider,
+                resolved_model,
+                totals,
+                ledger_path,
+                workflow,
+                workflow_run_id,
+                cost_callback,
+            )
 
             try:
                 for iteration in range(1, cap + 1):
@@ -454,58 +673,54 @@ def run_agent(
                             else:
                                 raise
 
-                    if response.usage:
-                        total_prompt += response.usage.prompt_tokens
-                        total_completion += response.usage.completion_tokens
+                    totals.add(response.usage)
 
                     if response.text:
                         print(response.text)
 
                     if not response.tool_calls:
-                        print("\n✅ Agent finished.")
-                        write_cost_ledger(
-                            agent_name,
-                            candidate_provider,
-                            resolved_model,
-                            total_prompt,
-                            total_completion,
-                            ledger_path,
-                            workflow=workflow,
-                            workflow_run_id=workflow_run_id,
-                        )
-                        if cost_callback is not None:
-                            cost_callback(
-                                agent_name,
-                                candidate_provider,
-                                resolved_model,
-                                total_prompt,
-                                total_completion,
+                        try:
+                            answer = _complete_answer(
+                                client, system_prompt, history, response, totals
                             )
+                        except TruncatedAnswerError:
+                            _ledger()
+                            raise
+                        print("\n✅ Agent finished.")
+                        _ledger()
                         _clean_exit = True
-                        return response.text or ""
+                        return answer
 
                     if guardrail_max_cost is not None:
                         running_cost = estimate_cost_usd(
                             candidate_provider,
                             resolved_model,
-                            total_prompt,
-                            total_completion,
+                            totals.prompt,
+                            totals.completion,
+                            totals.cache_read,
+                            totals.cache_write,
                         )
                         if running_cost > guardrail_max_cost:
-                            write_cost_ledger(
-                                agent_name,
-                                candidate_provider,
-                                resolved_model,
-                                total_prompt,
-                                total_completion,
-                                ledger_path,
-                                workflow=workflow,
-                                workflow_run_id=workflow_run_id,
-                            )
+                            _ledger()
                             raise GuardrailError(
                                 f"max_cost_usd {guardrail_max_cost} exceeded"
                                 f" (running cost ${running_cost:.6f})"
                             )
+
+                    if response.truncated:
+                        # The reply ran out of room inside a tool call, or just before one: what
+                        # arrived may be half a call. Running it would act on arguments the model
+                        # never finished writing.
+                        print(
+                            "  [truncated] the reply was cut off at the output limit before its"
+                            " tool calls were complete: none was run"
+                        )
+                        client.append_turn(
+                            history,
+                            response,
+                            [(tc, CUT_OFF_CALL_NOTE) for tc in response.tool_calls],
+                        )
+                        continue
 
                     tool_results = []
                     for tc in response.tool_calls:
@@ -529,38 +744,47 @@ def run_agent(
                                         mcp_clients=mcp_clients,
                                         timeout=timeout,
                                         shell_override=shell_override,
+                                        allowed=builtin_tools,
+                                        fs_root=fs_root,
                                     ),
                                 )
                             )
                     client.append_turn(history, response, tool_results)
 
-                print(f"\n⚠️  Reached iteration cap ({cap}). Stopping.")
+                print(f"\n⚠️  Reached iteration cap ({cap}).")
+                if guardrail_final_turn:
+                    # One more turn with every tool turned off: the answer from what was found.
+                    print("  [guardrail] final_turn: asking for the answer with tools off")
+                    client.append_user_text(history, FINAL_TURN_NOTE)
+                    response = client.chat(
+                        system=system_prompt, history=history, tools_enabled=False
+                    )
+                    totals.add(response.usage)
+                    if (response.text or response.truncated) and not response.tool_calls:
+                        if response.text:
+                            print(response.text)
+                        try:
+                            answer = _complete_answer(
+                                client, system_prompt, history, response, totals
+                            )
+                        except TruncatedAnswerError:
+                            _ledger()
+                            raise
+                        print("\n✅ Agent finished on its final turn.")
+                        _ledger()
+                        _clean_exit = True
+                        return answer
+                print("   Stopping.")
                 print(
                     f"   The agent did not finish. Increase max_iterations{'_large' if resolved_complexity == 'large' else ''}"
                     " in uio.toml or use --complexity to change the tier."
                 )
-                write_cost_ledger(
-                    agent_name,
-                    candidate_provider,
-                    resolved_model,
-                    total_prompt,
-                    total_completion,
-                    ledger_path,
-                    workflow=workflow,
-                    workflow_run_id=workflow_run_id,
-                )
-                if cost_callback is not None:
-                    cost_callback(
-                        agent_name,
-                        candidate_provider,
-                        resolved_model,
-                        total_prompt,
-                        total_completion,
-                    )
+                _ledger()
                 _clean_exit = True
                 return None
 
-            except GuardrailError:
+            except (GuardrailError, TruncatedAnswerError):
+                # Not a provider failure: another provider would be cut off the same way.
                 raise
             except Exception as e:
                 print(

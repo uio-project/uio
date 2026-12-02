@@ -77,7 +77,13 @@ def run_workflow(
     no_mcp: bool = False,
     shell: str | None = None,
 ) -> None:
-    from uio.core.runner import GuardrailError, IdentityError, ProviderExhaustedError, run_agent
+    from uio.core.runner import (
+        GuardrailError,
+        IdentityError,
+        ProviderExhaustedError,
+        TruncatedAnswerError,
+        run_agent,
+    )
 
     workflows_dir = cfg["dirs"]["workflows"]
     path = f"{workflows_dir}/{workflow_name}.workflow.md"
@@ -153,6 +159,13 @@ def run_workflow(
             )
         except GuardrailError as exc:
             print(f"\n❌ Workflow halted at step '{step.name}': guardrail — {exc}", file=sys.stderr)
+            sys.exit(1)
+        except TruncatedAnswerError as exc:
+            # A later step must never be handed half an answer as if it were the whole.
+            print(
+                f"\n❌ Workflow halted at step '{step.name}': unfinished answer — {exc}",
+                file=sys.stderr,
+            )
             sys.exit(1)
         except (IdentityError, ValueError, ProviderExhaustedError) as exc:
             print(f"\n❌ Workflow halted at step '{step.name}': {exc}", file=sys.stderr)

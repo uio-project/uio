@@ -9,7 +9,13 @@ import click
 
 from uio.cli._helpers import list_definitions, print_definition_table
 from uio.config import load_config
-from uio.core.runner import GuardrailError, IdentityError, ProviderExhaustedError, run_agent
+from uio.core.runner import (
+    GuardrailError,
+    IdentityError,
+    ProviderExhaustedError,
+    TruncatedAnswerError,
+    run_agent,
+)
 from uio.core.tools import SHELL_CHOICES
 
 _PROMPT_TEMPLATE = textwrap.dedent("""\
@@ -90,6 +96,9 @@ def prompt_run_cmd(
         )
     except GuardrailError as exc:
         click.echo(f"Error: guardrail violated — {exc}", err=True)
+        raise SystemExit(1)
+    except TruncatedAnswerError as exc:
+        click.echo(f"Error: unfinished answer — {exc}", err=True)
         raise SystemExit(1)
     except (IdentityError, ValueError, ProviderExhaustedError) as exc:
         click.echo(str(exc), err=True)

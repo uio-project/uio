@@ -14,7 +14,13 @@ from uio.cli._helpers import list_definitions, print_definition_table
 from uio.config import load_config
 from uio.core.ledger import estimate_cost_usd
 from uio.core.routing import infer_complexity
-from uio.core.runner import GuardrailError, IdentityError, ProviderExhaustedError, run_agent
+from uio.core.runner import (
+    GuardrailError,
+    IdentityError,
+    ProviderExhaustedError,
+    TruncatedAnswerError,
+    run_agent,
+)
 from uio.core.tools import SHELL_CHOICES
 from uio.schema.parser import parse_definition_file
 
@@ -139,7 +145,13 @@ def _run_foreach(
                 attribution_enabled=cfg["attribution"]["enabled"],
                 cost_callback=_capture_write,
             )
-        except (GuardrailError, IdentityError, ValueError, ProviderExhaustedError) as exc:
+        except (
+            GuardrailError,
+            IdentityError,
+            ValueError,
+            ProviderExhaustedError,
+            TruncatedAnswerError,
+        ) as exc:
             success = False
             error = str(exc)
             with _print_lock:
@@ -244,7 +256,11 @@ def agent_group() -> None:
     default=None,
     help="Task complexity tier (default: inferred from frontmatter or uio.toml).",
 )
-@click.option("--base-url", default=None, help="Base URL for an OpenAI-compatible endpoint.")
+@click.option(
+    "--base-url",
+    default=None,
+    help="Base URL of the provider: an OpenAI-compatible endpoint, Ollama, or an Anthropic gateway.",
+)
 @click.option(
     "--timeout", default=None, show_default=True, type=int, help="Per-command timeout in seconds."
 )
@@ -362,6 +378,9 @@ def agent_run_cmd(
         )
     except GuardrailError as exc:
         click.echo(f"Error: guardrail violated — {exc}", err=True)
+        raise SystemExit(1)
+    except TruncatedAnswerError as exc:
+        click.echo(f"Error: unfinished answer — {exc}", err=True)
         raise SystemExit(1)
     except (IdentityError, ValueError, ProviderExhaustedError) as exc:
         click.echo(str(exc), err=True)
