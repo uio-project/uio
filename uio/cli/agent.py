@@ -18,7 +18,7 @@ from uio.core.runner import (
     GuardrailError,
     IdentityError,
     ProviderExhaustedError,
-    TruncatedAnswerError,
+    UnfinishedAnswerError,
     run_agent,
 )
 from uio.core.tools import SHELL_CHOICES
@@ -150,7 +150,7 @@ def _run_foreach(
             IdentityError,
             ValueError,
             ProviderExhaustedError,
-            TruncatedAnswerError,
+            UnfinishedAnswerError,
         ) as exc:
             success = False
             error = str(exc)
@@ -379,7 +379,7 @@ def agent_run_cmd(
     except GuardrailError as exc:
         click.echo(f"Error: guardrail violated — {exc}", err=True)
         raise SystemExit(1)
-    except TruncatedAnswerError as exc:
+    except UnfinishedAnswerError as exc:
         click.echo(f"Error: unfinished answer — {exc}", err=True)
         raise SystemExit(1)
     except (IdentityError, ValueError, ProviderExhaustedError) as exc:

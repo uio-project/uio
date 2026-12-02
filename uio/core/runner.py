@@ -15,7 +15,14 @@ from typing import Callable
 
 from uio import __version__
 from uio.core.attribution import build_attribution_instructions
-from uio.core.clients import make_client, probe_tool_calling
+from uio.core.clients import (
+    CONTEXT_FULL,
+    ENDED_EARLY,
+    REFUSED,
+    Unfinished,
+    make_client,
+    probe_tool_calling,
+)
 from uio.core.identities import KNOWN_ROLES
 from uio.core.ledger import DEFAULT_LEDGER_PATH, estimate_cost_usd, write_cost_ledger
 from uio.core.mcp import make_mcp_clients
@@ -34,8 +41,8 @@ class IdentityError(Exception):
     """Raised when VCS identity configuration or authentication fails."""
 
 
-class TruncatedAnswerError(Exception):
-    """The final answer was still cut off at the output limit after every continuation.
+class UnfinishedAnswerError(Exception):
+    """The run ended without its answer, and not through a failure of the provider.
 
     ``partial`` holds what was written, so a caller can keep it as an unfinished answer. It must
     never be taken for a finished one."""
@@ -43,6 +50,25 @@ class TruncatedAnswerError(Exception):
     def __init__(self, message: str, partial: str) -> None:
         super().__init__(message)
         self.partial = partial
+
+
+class TruncatedAnswerError(UnfinishedAnswerError):
+    """The final answer was still cut off at the output limit after every continuation."""
+
+
+class StoppedReplyError(UnfinishedAnswerError):
+    """The provider ended a reply before the model was done, and not at the output limit: a
+    refusal or a content filter, a full context window, a reply it gave up.
+
+    ``kind`` is uio's word for what happened (``uio.core.clients.REFUSED``, ``CONTEXT_FULL``,
+    ``ENDED_EARLY``), ``reason`` is the provider's own, and ``detail`` is anything else it said.
+    ``partial`` is the text that came before the end. After a refusal it is to be thrown away."""
+
+    def __init__(self, message: str, partial: str, unfinished: Unfinished) -> None:
+        super().__init__(message, partial)
+        self.kind = unfinished.kind
+        self.reason = unfinished.reason
+        self.detail = unfinished.detail
 
 
 class ProviderExhaustedError(Exception):
@@ -277,6 +303,20 @@ CUT_OFF_CALL_NOTE = (
     "incomplete. Make the call again, with less text before it.]"
 )
 
+# What a reply the provider ended early is called in the error, by kind. There is no rest of the
+# answer to ask for after any of them, which sets them apart from a reply cut off at the output
+# limit.
+_STOPPED = {
+    REFUSED: "the provider declined or blocked the reply",
+    CONTEXT_FULL: "the reply stopped because the model's context window was full",
+    ENDED_EARLY: "the provider ended the reply before the model was done",
+}
+_STOPPED_ADVICE = {
+    CONTEXT_FULL: ": give the agent less to read, or a model with a larger window",
+}
+# A provider's explanation can run to a paragraph: the error keeps to one line.
+_MAX_DETAIL_CHARS = 200
+
 _MAX_CONTINUATIONS = 3
 # How much of the cut-off line a continuation must repeat to count as having started it again.
 _SEAM_PROBE_CHARS = 40
@@ -315,13 +355,41 @@ def _join_at_line(written: str, more: str) -> str:
     return written + more
 
 
-def _complete_answer(client, system_prompt: str, history: list, response, totals) -> str:
+def _end_if_stopped(provider: str, response, written: str = "") -> None:
+    """End the run if the provider ended ``response`` before the model was done.
+
+    A refusal, a content filter and a full context window all leave a reply that is not an
+    answer, with or without text in it, and the same request would end the same way. So the
+    model is not asked again and nothing of the reply is used: its text is not printed or
+    returned, and its tool calls are not run. ``written`` is the answer so far, when this reply
+    was the continuation of one."""
+    stopped = response.unfinished
+    if stopped is None:
+        return
+    said = stopped.reason
+    if stopped.detail:
+        detail = " ".join(stopped.detail.split())
+        if len(detail) > _MAX_DETAIL_CHARS:
+            detail = detail[:_MAX_DETAIL_CHARS].rstrip() + "…"
+        said = f"{said}, {detail}"
+    message = (
+        f"{_STOPPED.get(stopped.kind, _STOPPED[ENDED_EARLY])} ({provider}: {said})"
+        f"{_STOPPED_ADVICE.get(stopped.kind, '')}"
+    )
+    print(f"  [stopped] {message}")
+    raise StoppedReplyError(message, _join_at_line(written, response.text or ""), stopped)
+
+
+def _complete_answer(
+    client, system_prompt: str, history: list, response, totals, provider: str
+) -> str:
     """The final answer in full.
 
     While the provider cuts the answer at its output limit, what was written so far goes into the
     history and the model is asked for the rest, with every tool off. An answer that is still cut
     off after ``_MAX_CONTINUATIONS`` requests raises ``TruncatedAnswerError``: a caller must be
-    able to tell an unfinished answer from a finished one."""
+    able to tell an unfinished answer from a finished one. A continuation the provider ended
+    early raises ``StoppedReplyError``."""
     answer = response.text or ""
     asked = 0
     while response.truncated:
@@ -343,6 +411,7 @@ def _complete_answer(client, system_prompt: str, history: list, response, totals
         client.append_user_text(history, _continue_note(answer))
         response = client.chat(system=system_prompt, history=history, tools_enabled=False)
         totals.add(response.usage)
+        _end_if_stopped(provider, response, written=answer)
         if response.text:
             print(response.text)
         answer = _join_at_line(answer, response.text or "")
@@ -674,18 +743,17 @@ def run_agent(
                                 raise
 
                     totals.add(response.usage)
+                    # Before anything of the reply is used: a reply the provider ended early is
+                    # not printed as the answer, and none of its tool calls is run.
+                    _end_if_stopped(candidate_provider, response)
 
                     if response.text:
                         print(response.text)
 
                     if not response.tool_calls:
-                        try:
-                            answer = _complete_answer(
-                                client, system_prompt, history, response, totals
-                            )
-                        except TruncatedAnswerError:
-                            _ledger()
-                            raise
+                        answer = _complete_answer(
+                            client, system_prompt, history, response, totals, candidate_provider
+                        )
                         print("\n✅ Agent finished.")
                         _ledger()
                         _clean_exit = True
@@ -760,16 +828,13 @@ def run_agent(
                         system=system_prompt, history=history, tools_enabled=False
                     )
                     totals.add(response.usage)
+                    _end_if_stopped(candidate_provider, response)
                     if (response.text or response.truncated) and not response.tool_calls:
                         if response.text:
                             print(response.text)
-                        try:
-                            answer = _complete_answer(
-                                client, system_prompt, history, response, totals
-                            )
-                        except TruncatedAnswerError:
-                            _ledger()
-                            raise
+                        answer = _complete_answer(
+                            client, system_prompt, history, response, totals, candidate_provider
+                        )
                         print("\n✅ Agent finished on its final turn.")
                         _ledger()
                         _clean_exit = True
@@ -783,8 +848,15 @@ def run_agent(
                 _clean_exit = True
                 return None
 
-            except (GuardrailError, TruncatedAnswerError):
-                # Not a provider failure: another provider would be cut off the same way.
+            except GuardrailError:
+                raise
+            except UnfinishedAnswerError:
+                # Not a failure of the provider, so the next one is not tried. Another provider
+                # would be cut off at the output limit the same way, and a refusal or a full
+                # context window is an answer about this request, not an outage: passing the
+                # request on would change who answered without anyone having asked for that.
+                # The run is paid for all the same.
+                _ledger()
                 raise
             except Exception as e:
                 print(

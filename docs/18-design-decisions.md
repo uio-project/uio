@@ -36,6 +36,20 @@ and integrations is the right one.
 
 Newest first.
 
+**2026-12-02 — A reply the provider ended early is an error, and the next provider is not tried (core, providers, #365).**
+Since #361 a reply cut at the output limit is continued. A reply can also end on a refusal, a
+content filter or a full context window, and those were still returned as finished answers.
+They are not continued: there is no rest to ask for, and for a refusal the provider's own
+guidance is to throw the partial text away. The run ends with an error that names the
+provider's reason, and nothing of the reply is printed, returned or run. Whether the routing
+chain should try the next provider was weighed and decided against. The chain is there for a
+provider that is down, and neither a refusal nor a full window is an outage. A failover also
+starts the run again from its first turn, tool calls included, and hands the request to a
+provider nobody chose for it. On Gemini `STOP` is the only natural stop, so every other finish
+reason is treated as an early end, and a reason the SDK adds later cannot pass for a finished
+answer. The other providers are reached through gateways and compatible servers that send
+finish reasons of their own, so there only the named reasons end the run.
+
 **2026-11-29 — A cut-off answer is continued from the start of the cut line, and an unfinished one is an error (core, #361).**
 A reply stopped at `max_tokens` used to be returned as the finished answer. Three ways to
 handle it were weighed. Raising the limit alone makes the cut rarer and leaves it silent.
