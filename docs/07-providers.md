@@ -70,6 +70,32 @@ Errors that trigger a retry (matched by substring):
 
 If both retries fail (3 total attempts exhausted), the error is treated as non-transient and the runner falls through to the next provider. If every provider in the chain is exhausted, uio raises `ProviderExhaustedError` and exits with a summary of the last error.
 
+### A reply the provider ended early
+
+A provider can end a reply before the model is done without failing the request: the call succeeds, and why the reply ended is a field of it. uio reads that field on every reply. A reply cut at the output limit is asked for again (see [A reply cut off at the limit](#a-reply-cut-off-at-the-limit)). For the reasons below there is no rest to ask for:
+
+| Provider | What it reports | What happened |
+|---|---|---|
+| Anthropic | `refusal` | A safety classifier declined the request, before any output or part of the way through it |
+| Anthropic | `model_context_window_exceeded` | The model's context window was full |
+| OpenAI-compatible | `content_filter` | The content filter cut the reply |
+| OpenAI-compatible | a `refusal` in the message | The model declined, and the refusal takes the place of the answer |
+| Gemini | `SAFETY`, `RECITATION`, `LANGUAGE`, `BLOCKLIST`, `PROHIBITED_CONTENT`, `SPII` and the other filter reasons | A filter blocked the reply |
+| Gemini | no candidate, and a `block_reason` for the prompt | A filter blocked the prompt |
+| Gemini | any other reason that is not `STOP` | The provider gave the reply up, for example `MALFORMED_FUNCTION_CALL` or `OTHER` |
+
+Such a reply is not an answer, whether or not it holds text, so the run ends with an error that names the reason, and the command exits with status 1:
+
+```
+Error: unfinished answer — the provider declined or blocked the reply (anthropic: refusal, cyber)
+```
+
+- **Nothing of the reply is used.** Its text is not printed and not returned, and a workflow halts at that step instead of handing half an answer to the next one. A tool call in such a reply is not run.
+- **The model is not asked again, and the next provider is not tried.** The routing chain is there for a provider that is down. A refusal or a full context window is an answer about the request, and a failover would start the run again from its first turn on a provider nobody chose for it.
+- **The run is still paid for**, and its tokens are written to the cost ledger.
+
+After a full context window, give the agent less to read (a smaller `context:`, fewer or shorter tool results) or a model with a larger window.
+
 ---
 
 ## Gemini
@@ -162,6 +188,8 @@ A provider stops a reply at `max_tokens` without saying so in the text. uio read
 
 - **A final answer** is asked for again, with every tool off, up to three times. The model is told which line was cut and writes that line again from its beginning, and the parts are joined there. If the answer is still cut off, the run ends with an error and exit status 1. Half an answer is never handed on as a whole one.
 - **A reply with tool calls in it** runs none of them: the arguments of the last call may be incomplete. Each call gets an error result, and the model makes the calls again.
+
+A reply that ended for another reason, such as a refusal or a full context window, is not asked for again: see [A reply the provider ended early](#a-reply-the-provider-ended-early).
 
 ---
 

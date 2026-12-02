@@ -81,7 +81,7 @@ def run_workflow(
         GuardrailError,
         IdentityError,
         ProviderExhaustedError,
-        TruncatedAnswerError,
+        UnfinishedAnswerError,
         run_agent,
     )
 
@@ -160,7 +160,7 @@ def run_workflow(
         except GuardrailError as exc:
             print(f"\n❌ Workflow halted at step '{step.name}': guardrail — {exc}", file=sys.stderr)
             sys.exit(1)
-        except TruncatedAnswerError as exc:
+        except UnfinishedAnswerError as exc:
             # A later step must never be handed half an answer as if it were the whole.
             print(
                 f"\n❌ Workflow halted at step '{step.name}': unfinished answer — {exc}",

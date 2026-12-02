@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A reply the provider ended early (#365):
+  - **A refusal or a full context window is not an answer.** A reply that ended on Anthropic's
+    `refusal` or `model_context_window_exceeded`, on `content_filter` or a refusal in the
+    message from an OpenAI-compatible provider, or on one of Gemini's filter reasons (`SAFETY`
+    and the rest) was returned as the finished answer, with whatever text came before the end.
+    The run now ends with an error that names the provider's reason (exit status 1, a halted
+    workflow step). The text is kept on the error and is neither printed nor returned, no tool
+    call of such a reply is run, the model is not asked again and the next provider in the chain
+    is not tried.
+  - **Gemini's other early ends.** Any finish reason that is not `STOP`, such as
+    `MALFORMED_FUNCTION_CALL`, ends the run the same way instead of passing as an empty answer.
+    A prompt its filters blocked, which comes back with no candidate, is reported as blocked
+    and no longer read as a provider failure, and a blocked reply with no content no longer
+    raises an error of its own.
+  - **A reply cut inside a tool call on an OpenAI-compatible provider.** Half-written arguments
+    failed as invalid JSON before the reason the reply ended could be read. The reason now
+    reaches the loop, for the output limit (#361) as well.
+
 
 ## [0.2.1] - 2026-11-29
 

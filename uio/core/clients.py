@@ -53,6 +53,27 @@ class TokenUsage(NamedTuple):
     cache_write_tokens: int = 0
 
 
+# What kind of end an ``Unfinished`` reply came to, the same words for every provider.
+REFUSED = "refused"  # declined or blocked: a safety classifier, a content filter, a policy
+CONTEXT_FULL = "context_full"  # the model's context window ran out
+ENDED_EARLY = "ended_early"  # any other end the provider does not call a natural stop
+
+
+class Unfinished(NamedTuple):
+    """Why a provider ended a reply before the model was done, when it was not the output limit.
+
+    A reply cut at the output limit is ``truncated``, and asking for the rest mends it. There is
+    no rest to ask for here: the reply was refused or blocked, the context window was full, or
+    the provider gave it up.
+
+    ``kind`` is one of ``REFUSED``, ``CONTEXT_FULL`` and ``ENDED_EARLY``. ``reason`` is the
+    provider's own name for what happened, as it sent it. ``detail`` is anything else it said."""
+
+    kind: str
+    reason: str
+    detail: str | None = None
+
+
 class LLMResponse(NamedTuple):
     text: str | None
     tool_calls: list[ToolCall]
@@ -60,6 +81,17 @@ class LLMResponse(NamedTuple):
     # The provider stopped this reply at its output limit, not because the model was done: the
     # text may end mid-sentence, and the arguments of a tool call may be incomplete.
     truncated: bool = False
+    # The provider ended this reply before the model was done, and not at the output limit.
+    # Whatever text or tool calls came first are not an answer and must not be acted on.
+    unfinished: Unfinished | None = None
+
+
+def _text_or_none(value) -> str | None:
+    """``value`` if it is text with something in it. A field a provider or a gateway left out
+    reads as nothing."""
+    if not isinstance(value, str):
+        return None
+    return value.strip() or None
 
 
 class LLMClient(ABC):
@@ -112,6 +144,50 @@ def _sanitize_schema_for_gemini(schema: dict) -> dict:
     return result
 
 
+# Gemini's finish reasons that are a block of the reply: a safety, policy or content filter.
+_GEMINI_BLOCKED = frozenset(
+    {
+        "SAFETY",
+        "RECITATION",
+        "LANGUAGE",
+        "BLOCKLIST",
+        "PROHIBITED_CONTENT",
+        "SPII",
+        "IMAGE_SAFETY",
+        "IMAGE_PROHIBITED_CONTENT",
+        "IMAGE_RECITATION",
+        "MODEL_ARMOR",
+        "ESCALATION",
+        "PUP_LIMITED_DISABLED",
+    }
+)
+# The reasons that are not an early end: a natural stop, none given, and the output limit, which
+# is reported as ``truncated`` because asking for the rest does mend it.
+_GEMINI_NOT_EARLY = frozenset({"STOP", "FINISH_REASON_UNSPECIFIED", "MAX_TOKENS"})
+
+
+def _gemini_unfinished(finish, message) -> Unfinished | None:
+    """Why a Gemini reply ended early, from its finish reason. ``STOP`` is the only natural stop
+    Gemini has, so every other reason it names is an early end: a block where it is one of the
+    filters, and otherwise a reply the provider gave up (a malformed tool call, ``OTHER``)."""
+    if not isinstance(finish, str) or finish in _GEMINI_NOT_EARLY:
+        return None
+    kind = REFUSED if finish in _GEMINI_BLOCKED else ENDED_EARLY
+    return Unfinished(kind, finish, _text_or_none(message))
+
+
+def _gemini_blocked_prompt(resp) -> Unfinished | None:
+    """The block a reply with no candidate reports for its prompt, if it reports one."""
+    feedback = getattr(resp, "prompt_feedback", None)
+    reason = getattr(feedback, "block_reason", None)
+    reason = getattr(reason, "name", reason)
+    if not isinstance(reason, str) or not reason:
+        return None
+    said = _text_or_none(getattr(feedback, "block_reason_message", None))
+    detail = "the prompt was blocked" + (f": {said}" if said else "")
+    return Unfinished(REFUSED, reason, detail)
+
+
 class GeminiClient(LLMClient):
     def __init__(
         self,
@@ -159,14 +235,6 @@ class GeminiClient(LLMClient):
         resp = self._client.models.generate_content(
             model=self._model, config=config, contents=history
         )
-        text_parts: list[str] = []
-        calls: list[ToolCall] = []
-        for part in resp.candidates[0].content.parts or []:
-            if hasattr(part, "text") and part.text:
-                text_parts.append(part.text)
-            if hasattr(part, "function_call") and part.function_call:
-                fc = part.function_call
-                calls.append(ToolCall(name=fc.name, args=dict(fc.args), call_id=fc.name))
         usage: TokenUsage | None = None
         if hasattr(resp, "usage_metadata") and resp.usage_metadata:
             um = resp.usage_metadata
@@ -174,12 +242,31 @@ class GeminiClient(LLMClient):
                 prompt_tokens=getattr(um, "prompt_token_count", 0) or 0,
                 completion_tokens=getattr(um, "candidates_token_count", 0) or 0,
             )
-        finish = getattr(resp.candidates[0], "finish_reason", None)
+        if not resp.candidates:
+            # A prompt the filters blocked comes back with no candidate at all.
+            blocked = _gemini_blocked_prompt(resp)
+            if blocked is None:
+                raise RuntimeError("Gemini returned no candidate and no reason for it")
+            return LLMResponse(text=None, tool_calls=[], usage=usage, unfinished=blocked)
+        candidate = resp.candidates[0]
+        text_parts: list[str] = []
+        calls: list[ToolCall] = []
+        # A blocked reply can come with no content at all.
+        for part in getattr(candidate.content, "parts", None) or []:
+            if hasattr(part, "text") and part.text:
+                text_parts.append(part.text)
+            if hasattr(part, "function_call") and part.function_call:
+                fc = part.function_call
+                calls.append(ToolCall(name=fc.name, args=dict(fc.args), call_id=fc.name))
+        finish = getattr(candidate, "finish_reason", None)
+        # The SDK gives an enum member; its name is what is compared.
+        finish = getattr(finish, "name", finish)
         return LLMResponse(
             text="\n".join(text_parts) or None,
             tool_calls=calls,
             usage=usage,
-            truncated=getattr(finish, "name", finish) == "MAX_TOKENS",
+            truncated=finish == "MAX_TOKENS",
+            unfinished=_gemini_unfinished(finish, getattr(candidate, "finish_message", None)),
         )
 
     def append_user_text(self, history: list, text: str) -> None:
@@ -207,6 +294,18 @@ class GeminiClient(LLMClient):
                     ],
                 }
             )
+
+
+def _openai_unfinished(finish, msg) -> Unfinished | None:
+    """Why a reply on the chat completions API ended early: its content filter cut it, or the
+    model declined and the message says so in its ``refusal`` field, which takes the place of
+    the content."""
+    if finish == "content_filter":
+        return Unfinished(REFUSED, finish)
+    declined = _text_or_none(getattr(msg, "refusal", None))
+    if declined:
+        return Unfinished(REFUSED, "refusal", declined)
+    return None
 
 
 class OpenAIClient(LLMClient):
@@ -257,16 +356,21 @@ class OpenAIClient(LLMClient):
             }
         resp = self._client.chat.completions.create(**create_kwargs)
         msg = resp.choices[0].message
+        finish = resp.choices[0].finish_reason
+        truncated = finish == "length"
+        unfinished = _openai_unfinished(finish, msg)
         calls: list[ToolCall] = []
         if msg.tool_calls:
             for tc in msg.tool_calls:
-                calls.append(
-                    ToolCall(
-                        name=tc.function.name,
-                        args=json.loads(tc.function.arguments),
-                        call_id=tc.id,
-                    )
-                )
+                try:
+                    args = json.loads(tc.function.arguments)
+                except json.JSONDecodeError:
+                    # A reply that was cut short can stop inside a call's arguments. The call is
+                    # not run, and what must reach the caller is why the reply ended.
+                    if not (truncated or unfinished):
+                        raise
+                    args = {}
+                calls.append(ToolCall(name=tc.function.name, args=args, call_id=tc.id))
         usage: TokenUsage | None = None
         if resp.usage:
             usage = TokenUsage(
@@ -277,7 +381,8 @@ class OpenAIClient(LLMClient):
             text=msg.content,
             tool_calls=calls,
             usage=usage,
-            truncated=resp.choices[0].finish_reason == "length",
+            truncated=truncated,
+            unfinished=unfinished,
         )
 
     def append_turn(
@@ -360,6 +465,25 @@ def serialize_anthropic_block(block) -> dict:
     return {"type": block.type}
 
 
+def _anthropic_unfinished(resp) -> Unfinished | None:
+    """Why an Anthropic reply ended early: a refusal, or a context window that was full.
+
+    A refusal can come before any output or part of the way through it, and the text that came
+    first is to be thrown away. The stop reason alone decides: ``stop_details`` is there to
+    inform, and may be missing, or hold no category, on a refusal."""
+    reason = getattr(resp, "stop_reason", None)
+    if reason == "refusal":
+        details = getattr(resp, "stop_details", None)
+        said = [
+            _text_or_none(getattr(details, "category", None)),
+            _text_or_none(getattr(details, "explanation", None)),
+        ]
+        return Unfinished(REFUSED, reason, ": ".join(part for part in said if part) or None)
+    if reason == "model_context_window_exceeded":
+        return Unfinished(CONTEXT_FULL, reason)
+    return None
+
+
 class AnthropicClient(LLMClient):
     def __init__(
         self,
@@ -428,6 +552,7 @@ class AnthropicClient(LLMClient):
             tool_calls=calls,
             usage=usage,
             truncated=getattr(resp, "stop_reason", None) == "max_tokens",
+            unfinished=_anthropic_unfinished(resp),
         )
 
     def append_turn(
