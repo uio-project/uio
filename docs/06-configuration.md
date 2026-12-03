@@ -127,7 +127,7 @@ Agent names are matched case-insensitively with hyphens and underscores treated 
 |---|---|---|
 | `command` | auto-detected | Full shell command to launch the GitHub MCP server |
 
-By default uio probes for the best available command in order: `gh mcp server` (gh extension) → `github-mcp-server stdio` (standalone binary) → `npx -y @modelcontextprotocol/server-github` (community npm). Override to pin a specific command:
+By default uio probes for the best available command in order: `github-mcp-server stdio` (standalone binary) → `npx -y @modelcontextprotocol/server-github` (community npm). Override to pin a specific command:
 
 ```toml
 [mcp.github]
@@ -176,7 +176,7 @@ An array of registry configurations. Each entry is a Git repository with a `regi
 | `url` | string | required | Git repository URL (GitHub, GitLab, or any HTTPS URL) |
 | `ref` | string | `main` | Branch name, tag, or commit SHA to fetch from |
 | `enabled` | boolean | `true` | When `false`, this registry is skipped by all registry commands |
-| `cache_ttl_hours` | integer | — | How long the cached manifest is considered fresh before re-fetching. Omit to always use the cache if it exists |
+| `cache_ttl_hours` | integer | 24 | How long the cached manifest is considered fresh before re-fetching |
 
 ```toml
 [[registries]]
@@ -209,7 +209,7 @@ for agents that do **not** declare `github-identity`.
 
 ### GitHub App identity (identity agents)
 
-Agents that declare `github-identity: planner | coder | reviewer` in their frontmatter
+Agents that declare `github-identity: planner | coder | reviewer | closer` in their frontmatter
 **must** authenticate via the corresponding GitHub App installation token. The uio
 runner exchanges App credentials for a short-lived token and sets `GH_TOKEN`
 automatically before the agent loop begins.
@@ -225,6 +225,7 @@ Required environment variables per identity (store in `~/.config/uio/secrets`):
 | `planner` | `GITHUB_APP_PLANNER_ID`, `GITHUB_APP_PLANNER_INSTALLATION_ID`, `GITHUB_APP_PLANNER_PRIVATE_KEY` |
 | `coder` | `GITHUB_APP_CODER_ID`, `GITHUB_APP_CODER_INSTALLATION_ID`, `GITHUB_APP_CODER_PRIVATE_KEY` |
 | `reviewer` | `GITHUB_APP_REVIEWER_ID`, `GITHUB_APP_REVIEWER_INSTALLATION_ID`, `GITHUB_APP_REVIEWER_PRIVATE_KEY` |
+| `closer` | `GITHUB_APP_CLOSER_ID`, `GITHUB_APP_CLOSER_INSTALLATION_ID`, `GITHUB_APP_CLOSER_PRIVATE_KEY` |
 
 See [`docs/04-frontmatter.md`](04-frontmatter.md) for the `github-identity` field reference
 and [`docs/provisioning/`](provisioning/) for App setup guides.

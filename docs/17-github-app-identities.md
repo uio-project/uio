@@ -4,13 +4,14 @@ uio supports dedicated GitHub App identities for agents that act on GitHub — s
 non-human service accounts for planning, coding, and reviewing work. Each identity has a
 distinct permission scope, enforcing separation of duties at the GitHub App layer.
 
-## The three identities
+## The four identities
 
 | Identity | Frontmatter value | Operations |
 |---|---|---|
 | AI Planner | `planner` | Create issues · Comment on issues and PRs · Summarize milestones |
 | AI Coder | `coder` | Create branches · Commit code · Open pull requests |
 | AI Reviewer | `reviewer` | Read diffs · Post structured review comments |
+| AI Closer | `closer` | Verify acceptance criteria · Post closing summaries · Close issues |
 
 ## Declaring an identity
 
@@ -20,7 +21,7 @@ Add `vcs-identity` to your agent's frontmatter:
 ---
 name: my-github-agent
 description: An agent that opens pull requests.
-vcs-identity: coder   # planner | coder | reviewer
+vcs-identity: coder   # planner | coder | reviewer | closer
 capabilities:
   - vcs
 ---
@@ -39,7 +40,7 @@ injects an attribution block into the system prompt before the agent body.
 The block is produced by `build_attribution_instructions()` in
 `uio/core/attribution.py` and injected immediately before the agent body for
 every agent run that carries a recognised `vcs-identity` role (`planner`,
-`coder`, or `reviewer`).
+`coder`, `reviewer`, or `closer`).
 
 ### What the injected block contains
 

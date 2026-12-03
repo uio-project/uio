@@ -32,7 +32,7 @@ Example: `summarise.skill.md` takes text (passed as an argument or via stdin) an
 
 ### Prompts (`.prompt.md`)
 
-A prompt is **single-shot**: the definition body is sent to the model once, the response is printed, and the process exits. There is no tool-use loop.
+A prompt runs the **same tool-use loop as an agent**, with `run_command` and MCP tools.
 
 When `invokable: true` is set in frontmatter, the `uio prompt run <name> <arg>` command appends `arg` to the prompt body before sending. The body should read naturally with the appended argument.
 
@@ -59,6 +59,7 @@ Each step specifies which agent or skill to invoke, an optional argument templat
 | `name` | Yes | Step label shown in output |
 | `agent` | One of these | Agent stem to invoke (e.g. `reviewer`) |
 | `skill` | One of these | Skill stem to invoke (e.g. `summarise`) |
+| `prompt` | One of these | Prompt stem to invoke |
 | `arg` | No | Argument string; supports `{{ variable }}` interpolation |
 | `output` | No | Variable name to capture the step's final response |
 | `when` | No | Skip condition: `<var> contains <substring>` |
@@ -103,9 +104,9 @@ Run with `uio workflow run review-and-fix "owner/repo#42"`.
 
 | | **Agent** | **Skill** | **Prompt** | **Workflow** |
 |---|---|---|---|---|
-| Tool-use loop | Yes | Yes | No | No (orchestrates others) |
-| `run_command` access | Yes | Yes | No | No |
-| MCP tool access | Yes | Yes | No | No |
+| Tool-use loop | Yes | Yes | Yes | No (orchestrates others) |
+| `run_command` access | Yes | Yes | Yes | No |
+| MCP tool access | Yes | Yes | Yes | No |
 | Iteration cap | 10 | 10 | — | One pass per step |
 | Complexity tier | `small` / `large` | `small` / `large` | — | Set per step |
 | `steps:` frontmatter | No | No | No | Yes |
@@ -147,7 +148,7 @@ Every `uio agent run` / `uio skill run` / `uio prompt run` / `uio workflow run` 
 4. Constructs the system prompt (runtime preamble + definition body)
 5. Selects a provider and model via the routing chain
 6. Optionally starts the GitHub MCP server
-7. Runs the tool-use loop (agents/skills) or single-shot request (prompts)
+7. Runs the tool-use loop (agents, skills and prompts)
 8. Appends a cost entry to `uio_cost.jsonl`
 
 The definition file is the single source of truth for behaviour. Moving, editing, or deleting it immediately affects the next run.
@@ -163,7 +164,7 @@ The definition file is the single source of truth for behaviour. Moving, editing
 | **Workflows** | `.workflow.md` — deterministic pipelines of agents and skills |
 | **Agents** | `.agent.md` — autonomous decision-makers |
 | **Skills** | `.skill.md` — composable, user-directed subtasks |
-| **Prompts** | `.prompt.md` — single-shot instructions |
+| **Prompts** | `.prompt.md` — reusable instructions, run through the same tool loop |
 | **Tools** | MCP tools + `run_command` — callable functions the agent invokes at runtime |
 
 This vocabulary is intentional. **"Agentic Stack"** is the umbrella term for the workflows + agents + skills + prompts + tools model that `uio` provides. See the [Glossary](#glossary) below for precise term definitions.
@@ -176,7 +177,7 @@ This vocabulary is intentional. **"Agentic Stack"** is the umbrella term for the
 |---|---|
 | **Agent** | An autonomous decision-maker that runs a multi-turn tool-use loop. Defined in `*.agent.md`. Agents decide when to call tools and how to interpret results. |
 | **Skill** | A focused, composable subtask. Runs the same tool-use loop as an agent internally, but is **user-directed**: you invoke it explicitly with `uio skill run <name>`. Skills may also be referenced by name inside agent definition bodies. Skills are small, reusable building blocks; agents are higher-level workflows. |
-| **Prompt** | A single-shot LLM instruction. The definition body is sent once and the response is printed — no tool-use loop. Defined in `*.prompt.md`. |
+| **Prompt** | An LLM instruction that runs the same tool-use loop as an agent. Defined in `*.prompt.md`. |
 | **Capability** | A label in the `capabilities:` frontmatter field that declares which tool families an agent uses (e.g. `vcs`, `thinking`). A capability declaration is not itself callable — it documents intent and may trigger runtime preamble injection (e.g. `vcs` injects the VCS tool alias table). |
 | **Tool** | A callable function the **model** invokes mid-loop. Tools are agent-directed: the agent decides when and how to call them. Examples: `run_command` (built-in), MCP tools such as GitHub or filesystem access. This is the key distinction from skills — a tool is called by the model; a skill is called by you. Not to be confused with the `capabilities:` frontmatter field, which *declares* which tool families an agent uses but is not itself callable. |
 | **Workflow** | A deterministic pipeline that chains agents and skills sequentially. Defined in `*.workflow.md`. The structure is fixed; the runtime executes steps in order with `{{ variable }}` interpolation and optional `when:` conditions — no LLM orchestrates the sequence. |

@@ -11,11 +11,8 @@ The following MCP servers are pre-warmed in the image (no download on first use)
 
 | Server | Package | Tools exposed to the LLM |
 |---|---|---|
-| GitHub | `@github/github-mcp-server` | `mcp__github__*` — issues, PRs, repos, code search |
+| GitHub | `github-mcp-server`, the standalone binary (in release images; a local build has none) | `mcp__github__*` — issues, PRs, repos, code search |
 | Filesystem | `@modelcontextprotocol/server-filesystem` | `mcp__filesystem__*` — typed file read/write/list |
-| Fetch | `@modelcontextprotocol/server-fetch` | `mcp__fetch__*` — typed HTTP GET/POST |
-| Memory | `@modelcontextprotocol/server-memory` | `mcp__memory__*` — persistent KV store per session |
-| Git | `@modelcontextprotocol/server-git` | `mcp__git__*` — structured git log, diff, blame, show, status, branch, commit. Requires a `path` argument pointing to the repository root. |
 | Sequential Thinking | `@modelcontextprotocol/server-sequential-thinking` | `mcp__sequential-thinking__sequentialthinking` — structured reasoning scratchpad; exposes multi-step thought chains as discrete tool calls. |
 
 MCP server configuration is managed via `uio.toml`. See [MCP integration](08-mcp.md) for details.
@@ -121,7 +118,7 @@ docker run --rm \
 
 **Standard agents** (no `github-identity`): pass `GITHUB_PERSONAL_ACCESS_TOKEN` as above.
 
-**Identity agents** (`github-identity: planner | coder | reviewer`): pass the three App
+**Identity agents** (`github-identity: planner | coder | reviewer | closer`): pass the three App
 credential variables instead. The private key must be mounted into the container — never
 embed the key as an env var value:
 

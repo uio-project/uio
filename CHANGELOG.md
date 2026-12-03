@@ -26,7 +26,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **A reply cut inside a tool call on an OpenAI-compatible provider.** Half-written arguments
     failed as invalid JSON before the reason the reply ended could be read. The reason now
     reaches the loop, for the output limit (#361) as well.
-
+- Docs that had fallen behind the code, each checked against it:
+  - A prompt runs the same tool loop as an agent, with `run_command` and MCP tools; it is not
+    single-shot (CLI reference, concepts, internals, writing definitions, README).
+  - `uio agent run` asks for no approval before a command and has no `--auto-approve`: only
+    `uio chat` does (quickstart).
+  - The `gh` extension is not probed for when the GitHub MCP server is started: the probe is
+    the standalone binary, then the npm package. The extension still works when it is named as
+    the command.
+  - There are four App identities: `closer` was missing from the lists.
+  - A registry's cache is fresh for 24 hours when `cache_ttl_hours` is not set, not for ever.
+  - `uio config show`: the sample output and its description match what it prints, and it
+    reports no MCP status. The "no registries" hint no longer sends the reader to it.
+  - The container image holds the filesystem and sequential-thinking servers, and the GitHub
+    server's binary in release images: not fetch, memory or git.
+  - Workflows: how a step's output reaches a later step, and the `prompt` step field.
+  - Internals: unknown frontmatter keys are warnings, the known-key list, the Anthropic client.
+  - CLI reference: `prompt new`, `completion pwsh`, `cost --workflow`, and the ledger's
+    `workflow` and `workflow_run_id` fields.
 
 ## [0.2.1] - 2026-11-29
 

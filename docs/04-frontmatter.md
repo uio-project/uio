@@ -49,7 +49,7 @@ vcs-identity: planner
 | `complexity` | `large` \| `small` | No | `small` | Model tier selection — see below |
 | `capabilities` | list of strings | No | — | Declares which tool families the agent uses. This is a *declaration*, not a callable — it does not make tools available; it documents intent and triggers runtime behaviour such as preamble injection. Enforced by `validate_definition()` — unknown capability values produce an error. Accepted values: `vcs`, `db`, `browser`, `search`, `chat`, `tracker`, `ci`, `cloud`, `docs`, `monitor`, `email`, `vector`, `container`, `fs`, `http`, `kv`, `git`, `thinking`. |
 | `timeout` | integer (seconds) | No | 300 | Per-command shell timeout for `run_command` calls |
-| `vcs-identity` | `planner` \| `coder` \| `reviewer` | No | — | VCS App identity to obtain for this agent's repository operations — see below |
+| `vcs-identity` | `planner` \| `coder` \| `reviewer` \| `closer` | No | — | VCS App identity to obtain for this agent's repository operations — see below |
 | `vcs-provider` | `github` \| `gitlab` | No | `github` | VCS platform targeted by `vcs-identity`; controls which MCP tool aliases are injected |
 | `max_tokens` | integer | No | `16000` | Overrides `runtime.anthropic_max_tokens` for this agent; Anthropic provider only — see [`max_tokens`](#max_tokens) below |
 | `builtin-tools` | list of strings | No | `[run_command]` | The built-in tools the agent is offered — see [`builtin-tools`](#builtin-tools) below |
@@ -57,7 +57,7 @@ vcs-identity: planner
 | `context` | string or list of strings | No | — | Glob pattern(s) whose matching files are injected as a `## Context` block in the system prompt; de-duplicated and truncated at `runtime.context_max_tokens` (default 8000) tokens — see [`context`](#context) below |
 | `schema` | mapping or string | No | — | JSON Schema for structured output; instructs the provider to return validated JSON — see [`schema`](#schema) below |
 | `extends` | string | No | — | Inherit frontmatter defaults and body from a named parent definition — see [`extends`](#extends) below |
-| `github-identity` | `planner` \| `coder` \| `reviewer` | No | — | **Deprecated.** Use `vcs-identity` instead. Accepted as an alias for backwards compatibility. |
+| `github-identity` | `planner` \| `coder` \| `reviewer` \| `closer` | No | — | **Deprecated.** Use `vcs-identity` instead. Accepted as an alias for backwards compatibility. |
 
 ### Complexity tier resolution
 
@@ -87,6 +87,7 @@ When set, uio obtains a short-lived VCS App installation token for the named ide
 | `planner` | AI Planner | Issue create/edit · Issue comments · PR comments |
 | `coder` | AI Coder | Branch create · Commit/push · PR create |
 | `reviewer` | AI Reviewer | PR review · Inline PR comments · Diff summary |
+| `closer` | AI Closer | Verify acceptance criteria · Closing summaries · Issue close |
 
 **Prerequisites:** three environment variables must be set for the chosen identity:
 
@@ -96,9 +97,9 @@ GITHUB_APP_PLANNER_INSTALLATION_ID  — Installation ID for the target repo
 GITHUB_APP_PLANNER_PRIVATE_KEY      — PEM key (literal or path to .pem file)
 ```
 
-Replace `PLANNER` with `CODER` or `REVIEWER` for the other identities.
+Replace `PLANNER` with `CODER`, `REVIEWER` or `CLOSER` for the other identities.
 
-If the env vars are absent at run time, uio exits with an error listing the missing variables — falling back to `GITHUB_PERSONAL_ACCESS_TOKEN` / `GH_TOKEN` is not permitted for identity agents. An invalid identity value (anything other than `planner`, `coder`, `reviewer`) also causes a hard error at startup.
+If the env vars are absent at run time, uio exits with an error listing the missing variables — falling back to `GITHUB_PERSONAL_ACCESS_TOKEN` / `GH_TOKEN` is not permitted for identity agents. An invalid identity value (anything other than `planner`, `coder`, `reviewer`, `closer`) also causes a hard error at startup.
 
 `uio validate` warns (non-fatally) when `vcs-identity` is declared but the corresponding env vars are not set, so you can catch configuration drift in CI.
 
@@ -118,7 +119,7 @@ Non-GitHub providers do not validate `vcs-identity` env vars at startup (env var
 The alias table is injected into the system prompt whenever **either** of these conditions is true:
 
 - `capabilities` includes `"vcs"`, or
-- `vcs-identity` is set to any recognised value (`planner`, `coder`, `reviewer`)
+- `vcs-identity` is set to any recognised value (`planner`, `coder`, `reviewer`, `closer`)
 
 > **Note:** `vcs-identity` is GitHub App authentication only. Combining `vcs-identity` with `vcs-provider: gitlab` causes a hard startup error. To target GitLab, use `capabilities: [vcs]` + `vcs-provider: gitlab` and omit `vcs-identity`.
 

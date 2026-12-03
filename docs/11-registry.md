@@ -81,7 +81,7 @@ enabled = true
 | `url` | required | Git repo HTTPS URL |
 | `ref` | `main` | Branch name, tag, or commit SHA |
 | `enabled` | `true` | Skip this registry when `false` |
-| `cache_ttl_hours` | — | How many hours the cached manifest is considered fresh. Omit to serve the cache indefinitely (until `uio registry update` is run) |
+| `cache_ttl_hours` | 24 | How many hours the cached manifest is considered fresh |
 
 ---
 
@@ -187,7 +187,7 @@ On success, prints the number of definitions per registry. Exits 1 if any regist
 Manifests are cached locally in `~/.cache/uio/registries/<name>.yaml`. The cache is used by default for all registry commands except `update`.
 
 The `cache_ttl_hours` setting controls freshness:
-- If no TTL is set, the cache is used indefinitely (until `uio registry update` is run manually)
+- If no TTL is set, the cache is considered fresh for 24 hours
 - If a TTL is set and the cache file is older than `cache_ttl_hours`, the manifest is re-fetched
 - If the network is unreachable and a (stale) cache exists, the stale cache is used as a fallback with a warning
 

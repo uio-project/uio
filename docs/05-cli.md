@@ -16,7 +16,8 @@ uio
 │   └── new <name>
 ├── prompt
 │   ├── run <name> [arg]
-│   └── list
+│   ├── list
+│   └── new <name>
 ├── workflow
 │   ├── run <name> [arg]
 │   └── list
@@ -43,7 +44,7 @@ uio
 │   ├── search <query>
 │   ├── update
 │   └── install <name>
-└── completion [bash|zsh|fish]
+└── completion [bash|zsh|fish|pwsh]
 ```
 
 ---
@@ -59,7 +60,7 @@ uio
 
 ## Shared run flags
 
-The following flags apply to `agent run`, `skill run`, and `prompt run`:
+The following flags apply to `agent run`, `skill run`, and `prompt run` (`prompt run` has no `--complexity`):
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
@@ -178,7 +179,7 @@ Scaffolds a new `.skill.md` file from a template.
 
 ### `uio prompt run <name> [arg]`
 
-Runs a named prompt from `.uio/prompts/<name>.prompt.md`. Single-shot — no tool loop.
+Runs a named prompt from `.uio/prompts/<name>.prompt.md`. It runs the same tool-use loop as an agent, with `run_command` and MCP tools.
 
 `ARG` is only used when `invokable: true` is set in the prompt's frontmatter; it is appended to the prompt body before sending.
 
@@ -186,7 +187,7 @@ Runs a named prompt from `.uio/prompts/<name>.prompt.md`. Single-shot — no too
 uio prompt run ask-docs "what does the cost ledger store?"
 ```
 
-Accepts `--provider`, `--model`, `--base-url`. Does not accept `--complexity`, `--timeout`, or `--no-mcp` (no tool loop).
+Accepts `--provider`, `--model`, `--base-url`, `--timeout`, `--no-mcp` and `--shell`. Does not accept `--complexity`.
 
 ### `uio prompt list`
 
@@ -200,7 +201,7 @@ Output columns: NAME, ARGUMENT, DESCRIPTION
 
 ### `uio workflow run <name> [arg]`
 
-Runs a named workflow sequentially from `.uio/workflows/<name>.workflow.md`. Each step is executed in order; the output of one step is not automatically piped into the next unless the step definition references `{{ input }}`.
+Runs a named workflow sequentially from `.uio/workflows/<name>.workflow.md`. Each step is executed in order; the output of one step is not automatically piped into the next: `{{ input }}` is always the workflow's own argument, and a step's output reaches later steps only as `{{ <name> }}` when the step sets `output: <name>`. A step without `arg` receives the workflow's argument.
 
 `WORKFLOW` is the stem of the filename (without `.workflow.md`).
 `ARG` is an optional positional argument injected as `{{ input }}` in step arguments.
@@ -335,6 +336,7 @@ uio cost --ledger /path/to/other.jsonl
 | `--since` | ISO 8601 date | — | Show entries on or after this date/datetime |
 | `--json` | flag | off | Emit raw JSON lines (one per entry) instead of a table |
 | `--ledger` | path | from config | Path to the cost ledger file |
+| `--workflow` | string | — | Show only entries from the named workflow |
 
 See [Cost ledger](10-cost.md) for `jq` recipes and the full ledger schema.
 
@@ -344,7 +346,7 @@ See [Cost ledger](10-cost.md) for `jq` recipes and the full ledger schema.
 
 ### `uio config show`
 
-Prints the resolved configuration: provider chain with key status, default provider/model, MCP status, cost ledger path, and timeout.
+Prints the resolved configuration: provider chain with key status, default models per provider, definition dirs, cost ledger path, and timeout.
 
 ```bash
 uio config show

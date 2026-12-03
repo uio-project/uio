@@ -49,6 +49,8 @@ Each line is a JSON object:
 | `estimated_cost_usd` | float | Estimated cost in USD, rounded to 6 decimal places |
 | `cache_read_tokens` | integer | Input read from the provider's prompt cache. Present only when there was any (Anthropic). Not in `prompt_tokens` |
 | `cache_write_tokens` | integer | Input written to the provider's prompt cache. Present only with `cache_read_tokens`. Not in `prompt_tokens` |
+| `workflow` | string | Workflow name. Present only for workflow steps |
+| `workflow_run_id` | string | UUID of the workflow run. Present only for workflow steps |
 
 ---
 

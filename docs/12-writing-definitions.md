@@ -126,7 +126,7 @@ not present in the input. Do not provide opinions or recommendations.
 
 ## Writing prompt bodies
 
-Prompts are single-shot — no tool loop. The body is sent once and the response is printed.
+Prompts run the same tool loop as agents, with `run_command` and MCP tools.
 
 When `invokable: true`, the argument passed on the command line is appended as a new line at the end of the body. **There is no template substitution** — the argument is concatenated literally. Structure the body so it makes sense with the argument appended:
 

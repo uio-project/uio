@@ -46,9 +46,9 @@ A regex is used instead of a streaming YAML parser because frontmatter is always
 
 `validate_definition(path, frontmatter)` checks:
 - `name` and `description` are present and non-empty (error if missing)
-- All keys are in the known-keys set (error if unknown)
+- Unknown keys are not an error: `check_unknown_keys` reports each as a warning
 
-Known keys: `name description complexity tools capabilities timeout argument-hint invokable max_tokens guardrails context github-identity vcs-identity vcs-provider`
+Known keys: `name description complexity capabilities timeout argument-hint invokable max_tokens guardrails context github-identity vcs-identity vcs-provider schema extends builtin-tools`
 
 ---
 
@@ -84,8 +84,9 @@ Known keys: `name description complexity tools capabilities timeout argument-hin
 - `chat(system, history)` — sends the conversation to the LLM and returns `LLMResponse(text, tool_calls, usage)`
 - `append_turn(history, response, tool_results)` — mutates the history list to append the model's response and the tool results, ready for the next turn
 
-The three implementations:
+The four implementations:
 
+- **`AnthropicClient`** — uses `anthropic` (the Messages API).
 - **`GeminiClient`** — uses `google.genai`. Message format uses `{"role": "user"/"model", "parts": [...]}`. Function calls use `FunctionDeclaration` and `Tool` types. Tool results use `function_response` parts.
 - **`OpenAIClient`** — uses `openai`. Message format uses `{"role": "user"/"assistant"/"system"/"tool", "content": ...}`. Tool calls use the `tools` parameter with function JSON schemas. Supports `base_url` and `api_key` overrides.
 - **`OllamaClient`** — subclasses `OpenAIClient` with a different base URL (`http://localhost:11434/v1`) and a dummy API key. Inherits the full OpenAI message format.
@@ -151,8 +152,8 @@ Execution flow:
 2. Build the provider chain (`select_provider_chain`)
 3. Infer complexity and select model (`infer_complexity`, `select_model`)
 4. Start MCP clients (`make_mcp_clients(mcp_cfg)`) — returns a `dict[str, MCPClient]`; empty when `--no-mcp` is passed
-5. Build tool schema list (TOOL_SCHEMA + MCP tools, or empty list for prompts)
-6. Inject the runtime preamble (`_PREAMBLE_SHELL_ONLY` or `_PREAMBLE_WITH_MCP`)
+5. Build tool schema list (TOOL_SCHEMA + MCP tools)
+6. Inject the runtime preamble (built by `_build_preamble`)
 7. Build initial history with the user message (definition name + optional arg)
 8. Enter the tool-use loop:
    - Call `client.chat(system, history)` — with transient-error retry (see below)
@@ -163,7 +164,7 @@ Execution flow:
 9. Write cost ledger entry
 10. Close MCP client
 
-The loop is shared between agents and skills. Prompts bypass the loop: a single `client.chat()` call is made with an empty tool list, and the response is printed directly.
+The loop is shared between agents, skills and prompts.
 
 **Transient-error retry:** Each `client.chat()` call is wrapped in a retry loop (`_MAX_CHAT_RETRIES = 3`, backoff `[5, 15, 30]` seconds). Errors whose string representation contains `503`, `429`, `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, `Too Many Requests`, or `rate limit` are considered retryable (`_is_retryable`). The loop runs at most 3 attempts (attempt indices 0, 1, 2), but the sleep is only applied when `attempt < _MAX_CHAT_RETRIES - 1` (i.e., `attempt < 2`), so only the 5 s and 15 s backoff values are ever used — the 30 s entry is never reached. After all 3 attempts fail, the exception propagates and the outer provider-failover loop tries the next provider in the chain. If the chain is exhausted, `ProviderExhaustedError` is raised.
 
