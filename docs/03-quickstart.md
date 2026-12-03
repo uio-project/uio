@@ -120,22 +120,16 @@ Agents can execute shell commands. Let's ask `shell-helper` for a command:
 uio agent run shell-helper "show me all git branches sorted by last commit date"
 ```
 
-When the model wants to run a command, uio prints it and asks for your approval:
+When the model wants to run a command, uio prints it and runs it straight away, without asking:
 
 ```
   [uio] Running agent 'shell-helper' via gemini/gemini-2.5-flash-lite
 
-  $ git branch --sort=-committerdate
-  Execute? [Y/n]
+  [tool] $ git branch --sort=-committerdate
+  [tool] exit=0
 ```
 
-Press Enter (or `y`) to approve. The command runs and the output is fed back to the model, which then produces its final answer.
-
-To skip approval for all commands, use `--auto-approve`:
-
-```bash
-uio agent run shell-helper "show disk usage of the top 5 directories" --auto-approve
-```
+The output is fed back to the model, which then produces its final answer. Only `uio chat` asks before it runs a command (`uio chat --help` describes `--auto-approve` and `--allow`).
 
 ---
 

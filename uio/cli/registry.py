@@ -47,7 +47,7 @@ def registry_list_cmd() -> None:
     if not registries:
         click.echo(
             "  No registries configured.\n"
-            "  Add a [[registries]] entry to uio.toml — run 'uio config show' for an example."
+            "  Add a [[registries]] entry to uio.toml — see docs/11-registry.md for an example."
         )
         return
 

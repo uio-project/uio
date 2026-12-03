@@ -29,11 +29,10 @@ uio probes for the best available command in this order:
 
 | Priority | Method | Install | Notes |
 |---|---|---|---|
-| **1** | **gh extension** (recommended) | `gh extension install github/gh-mcp` | Uses `gh`'s ambient auth; no extra token needed. **Skipped for App identity agents** — see below. |
-| **2** | Standalone binary | Download from [GitHub Releases](https://github.com/github/github-mcp-server/releases) | Place `github-mcp-server` on `$PATH`. Accepts App installation tokens. |
-| **3** | Community npm | `npx @modelcontextprotocol/server-github` | Accepts App installation tokens; widely available. |
+| **1** | Standalone binary | Download from [GitHub Releases](https://github.com/github/github-mcp-server/releases) | Place `github-mcp-server` on `$PATH`. Accepts App installation tokens. |
+| **2** | Community npm | `npx @modelcontextprotocol/server-github` | Accepts App installation tokens; widely available. |
 
-**Recommended setup (one-time):**
+**The `gh` extension is not probed for.** It uses `gh`'s ambient auth and needs no extra token, but uio starts it only when it is named as the command (`command = "gh mcp server"`, see [Overriding the launch command](#overriding-the-launch-command) below). To use it:
 
 ```bash
 # Install the gh extension
@@ -67,11 +66,10 @@ export GITHUB_PERSONAL_ACCESS_TOKEN=ghp_your_token_here
 
 uio checks `GH_TOKEN` first, then `GITHUB_TOKEN`, then `GITHUB_PERSONAL_ACCESS_TOKEN`. When any token is set, the GitHub MCP server starts automatically on every `agent run` and `skill run` (unless `--no-mcp` is passed). The selected token is exported under all three names in the MCP server's child process, so any server implementation finds it.
 
-Verify the setup:
+Verify the setup by running any agent. When the server has started, uio prints:
 
-```bash
-uio config show
-# MCP github  ✓ GITHUB_PERSONAL_ACCESS_TOKEN set
+```
+  [mcp] 'github' ready — N tools registered
 ```
 
 ---
@@ -322,7 +320,7 @@ This warning is printed to stderr when the server fails to start. The run contin
 
 Identity agents (Planner, Coder, Reviewer) authenticate with a short-lived GitHub App installation token (`ghs_…`). The `gh mcp server` extension validates the token type on startup and rejects App installation tokens — only user OAuth tokens and PATs are accepted.
 
-uio automatically skips `gh mcp server` when an App identity token is detected and falls through to the standalone binary or community npm fallback, both of which accept App installation tokens as raw Bearer tokens.
+uio never starts `gh mcp server` unless it is set as the command: by default it uses the standalone binary or the community npm fallback, both of which accept App installation tokens as raw Bearer tokens.
 
 If neither the standalone binary nor `npx` is available in your environment, set `MCP_GITHUB_COMMAND` to a working server invocation:
 
@@ -343,4 +341,4 @@ The model chooses which tools to call. The preamble advises it to prefer MCP too
 
 **`Unknown tool: mcp__github__some_tool`**
 
-The server was not started (either `--no-mcp` was passed or the token was missing). Verify with `uio config show`.
+The server was not started (either `--no-mcp` was passed or the token was missing). A run that did start it prints `[mcp] 'github' ready`.

@@ -146,8 +146,8 @@ uio skill run changelog-entry v0.1.0..v0.2.0
 uio skill run changelog-entry HEAD~10 >> CHANGELOG.md
 ```
 
-Skills are single-shot — they produce output and exit without a tool-use loop, making
-them fast and predictable for scripted workflows.
+Skills run the same tool-use loop as agents, each scoped to a single, focused task,
+which keeps them predictable for scripted workflows.
 
 ---
 

@@ -168,16 +168,27 @@ After installing, run `uio config show` to see what providers are available:
 ```
 $ uio config show
 
-  Provider chain (auto-routing order):
-    gemini    GEMINI_API_KEY       ✗ not set
-    openai    OPENAI_API_KEY       ✗ not set
-    ollama    (no key required)    ✓ always available
+Provider routing chain:
 
-  Default provider : (none — uses routing chain)
-  Default model    : (none — inferred from provider)
-  MCP github       : ✗ GITHUB_PERSONAL_ACCESS_TOKEN not set
-  Cost ledger      : uio_cost.jsonl
-  Timeout          : 300s
+  gemini      ✗  GEMINI_API_KEY=(not set)
+  anthropic   ✗  ANTHROPIC_API_KEY=(not set)
+  openai      ✗  OPENAI_API_KEY=(not set)
+  ollama      ✓  (no key required)  [in routing chain]
+
+Default models:
+
+  PROVIDER    LARGE (default)                     SMALL
+  --------    ---------------                     -----
+  gemini      gemini-2.5-flash                    gemini-2.5-flash-lite
+  ...
+
+Settings:
+
+  Dirs:         agents=.uio/agents
+                skills=.uio/skills
+                prompts=.uio/prompts
+  Cost ledger:  uio_cost.jsonl
+  Timeout:      300s
 ```
 
 A `✗` next to a provider means its API key is not set — that provider is skipped in the auto-routing chain. Ollama is always available as a fallback (it needs no key, but the Ollama process must be running locally).
