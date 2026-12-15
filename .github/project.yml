@@ -70,24 +70,26 @@ milestones:
     description: Review pilot outcomes and define the next-phase roadmap.
 
   # --- Live release-themed milestones ---
+  # Renamed 2026-12-14 (#369). The reconciler matches by title and never deletes,
+  # so the titles were changed on GitHub first and this file second (see #352).
   - title: "v0.2 — Stability & DX"
     state: open
-    description: Hardening, bug fixes, and contributor experience.
-  - title: "v0.3 — Editor, CI & Evals"
+    description: "A truthful baseline: remove what does not work or does not fit (the standalone binaries, uio chat), fix what real unattended runs exposed, and keep the docs equal to the code."
+  - title: "v0.3 — Fenced jobs"
     state: open
-    description: Editor and CI/CD surface area (VS Code extension, GitHub Action) plus the definition-eval framework (uio eval, golden traces, semantic diff).
-  - title: "v0.4 — Trust & Observability"
+    description: "One fenced run per job file: tools are granted, the agent holds no credential, writes leave as a report, a comment or a patch and are applied outside the run, and every run leaves a record."
+  - title: "v0.4 — Open formats"
     state: open
-    description: Harden the single-process runtime — sandboxing, signing/SLSA, secrets, OpenTelemetry, explain, checkpoint/resume.
-  - title: "v0.5 — Serve & Events"
+    description: "Definitions that outlive the runtime: standard Agent Skills and AGENTS.md are read as they are, schemas are published, and a registry can live on any git host."
+  - title: "v0.5 — Any forge"
     state: open
-    description: Event-driven runtime — uio serve daemon, webhooks, cron, run API/SSE, MCP hosting, A2A.
-  - title: "v0.6 — Fleet"
+    description: "One job file on GitHub, GitLab and Forgejo: a forge interface, GitLab as a first-class forge, delivery of an outbox, pipeline templates, and uio itself developed off GitHub."
+  - title: "v0.6 — Evals & front door"
     state: open
-    description: Clustered operation — Postgres-backed queue, node registry, placement, GitOps fleet manifest, cost leases, eval-gated canary rollout, watchdog.
+    description: "Definitions get tests (uio eval, recorded-run replay), and a newcomer gets a docs site and ready-made jobs."
   - title: "v1.0"
     state: open
-    description: The fleet-capable, governance-hardened 1.0 cut.
+    description: "Formats frozen: the job and agent files, the run record and the forge interface, proven on two forges."
 
 # Org Project board. Number + owner identify the existing project; `fields` is the
 # set of custom fields the reconciler ensures exist (by name). Built-in fields

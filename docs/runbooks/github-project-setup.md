@@ -55,8 +55,8 @@ is sufficient.
 Milestones answer *when* work happens and are declared under `milestones:` in
 `project.yml`. The `M1–M7` phases tracked the now-complete GitHub-App-identity
 initiative and are retained in a **closed** state for history. Live work uses the
-release-themed milestones (`v0.2 — Stability & DX`, `v0.3 — Editor, CI & Evals`,
-`v0.4 — Trust & Observability`, `v0.5 — Serve & Events`, `v0.6 — Fleet`, `v1.0`),
+release-themed milestones (`v0.2 — Stability & DX`, `v0.3 — Fenced jobs`,
+`v0.4 — Open formats`, `v0.5 — Any forge`, `v0.6 — Evals & front door`, `v1.0`),
 or the `backlog` label when unscheduled — see the
 [roadmap](../21-roadmap.md) for the milestone themes. Add or retire a milestone
 by editing `project.yml`.

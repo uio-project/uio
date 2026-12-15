@@ -1,31 +1,42 @@
 # uio
 
-`uio` is the agent runtime for CI/CD. Define agents, skills, and prompts as plain markdown files with YAML frontmatter — checked into your repo, executed headlessly in pipelines, and wired to any LLM provider. The [origin story](docs/16-about.md) covers how and why.
+`uio` runs agent jobs that are defined as files in your repository: on any forge, with any model. Agents, skills and prompts are plain markdown files with YAML frontmatter, checked in beside your code and run with nobody watching, from a pipeline or a timer. The [origin story](docs/16-about.md) covers how and why.
 
 ## Why uio?
 
-uio occupies a distinct niche: **definition-as-code automation**. The agents, skills,
-and prompts you author live in your repo, run headlessly in CI/CD, carry distinct
-GitHub App identities, and produce auditable cost records.
+Running an agent from a file in a repository is ordinary now. GitHub does it on
+GitHub with Agentic Workflows, and the major coding assistants each have a
+headless mode.
+If your code lives on GitHub and that suits you, use it.
 
-Interactive assistants (chat UIs, IDE plugins, terminal REPLs) are what you open when
-you want to build something at a terminal. uio is what runs at 3am when no one is
-watching.
+uio is for the other cases:
 
-| Need | Interactive assistant (e.g. Copilot, Cursor) | uio |
-|---|---|---|
-| Designed for headless CI/CD execution | No | Yes |
-| Definitions stored in git | No | Yes — plain markdown files |
-| Reproducible across environments | No | Yes — provider-agnostic |
-| Scriptable / composable | Limited | Yes — `uio agent run`, `uio skill run` |
-| Auditable cost records | No | Yes — JSONL ledger, `uio cost` |
-| Multi-agent GitHub identities | No | Yes — planner / coder / reviewer App identities |
-| Definition sharing | No | Yes — git-hosted registries |
-| Auditable history of changes | No | Yes — git blame, PR diffs |
+- **Your forge is not GitHub.** A self-hosted GitLab, Forgejo, or a server with
+  nothing but a timer.
+- **Your model is your choice.** Anthropic, any OpenAI-compatible endpoint,
+  Gemini, or a local model through Ollama, with a fallback chain between them.
+- **Your definitions should outlive the tool.** uio speaks the Model Context
+  Protocol today, and its roadmap moves skills and project guidance to the open
+  formats other tools read.
+- **You want fences you can read.** An agent can be held to read-only file
+  tools, a run stops at cost and turn limits kept outside the model, and a reply
+  that was cut off or refused is a failed run, never a finished one.
 
-If your use case is "trigger an agent on push, review its output in a PR" — that is
-exactly what uio is designed for. See [docs/20-positioning.md](docs/20-positioning.md)
-for the full comparison and rationale.
+| What you get today | |
+|---|---|
+| Definitions in git | Agents, skills, prompts and workflows as markdown files |
+| Any model | Anthropic, OpenAI-compatible, Gemini and Ollama, with fallback |
+| Read-only runs | File tools that cannot write, run a program or reach the network |
+| Limits | Caps on cost and turns for each run |
+| Cost records | A JSONL ledger and `uio cost` |
+| Forge identities | Scoped GitHub App identities for planner, coder, reviewer and closer; GitLab through MCP |
+| Sharing | Git-hosted registries |
+
+Where it is going: one job file that says what a run may read, use and write;
+writes that leave the run as a report or a patch and are applied outside it, so
+the agent holds no credential; standard skills; and GitLab and Forgejo as
+first-class forges. The [roadmap](docs/21-roadmap.md) says what is built and
+what is not, and [positioning](docs/20-positioning.md) has the full comparison.
 
 ## Concepts
 

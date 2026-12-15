@@ -36,6 +36,35 @@ and integrations is the right one.
 
 Newest first.
 
+**2026-12-14 — Roadmap re-cut: fenced jobs on any forge; no serve, no fleet (core, #369).**
+The July roadmap (the 2026-07-01 entry below) aimed at a fleet-capable 1.0, and
+this entry replaces its serve and fleet architecture and the governance gate of
+2026-06-30. Two things changed. Running agents from files in a repository became
+a product on GitHub itself (GitHub Agentic Workflows, generally available in
+October 2026), which leaves uio nothing to add there and leaves every other
+forge with no equivalent. And uio got its first production consumer, a private
+job runner on a self-hosted GitLab, which found three faults the roadmap had not
+planned for (#359, #361, #365) and used none of the features it had planned: it
+starts its runs from timers and needed no daemon.
+Four commitments were made. (1) **One fenced run per invocation.** A pipeline
+schedule or a timer starts it; uio plans no daemon, queue or fleet. (2) **The
+agent holds no credential.** What it may write is named in a job file, leaves
+the run as data (a report, a comment, a patch) and is applied by a separate step
+that holds the credential and calls no model, so an instruction hidden in a file
+the agent reads finds nothing to use. (3) **Open formats first.** Agent Skills
+and `AGENTS.md` are read as they are, and `*.skill.md` is replaced; uio keeps a
+format of its own only for the agent and the job, which have no adopted
+standard. (4) **The forge is an adapter.** GitHub and GitLab first, Forgejo
+next, and uio's own development moves to a self-hosted GitLab (#393) as one of
+the proofs. `uio chat` and the standalone binaries are removed (#370, #364): the
+first is interactive and had fallen behind the other commands, the second never
+ran. Milestones were renamed to match (`v0.3 — Fenced jobs`, `v0.4 — Open
+formats`, `v0.5 — Any forge`, `v0.6 — Evals & front door`), each with a gate in
+place of a date, and 48 issues were closed as not planned with a note on each.
+Alternatives considered: keeping the fleet road (no user had asked for any of
+it), and retiring uio in favour of a general harness (which would leave the job
+model unbuilt for every forge but GitHub).
+
 **2026-12-02 — A reply the provider ended early is an error, and the next provider is not tried (core, providers, #365).**
 Since #361 a reply cut at the output limit is continued. A reply can also end on a refusal, a
 content filter or a full context window, and those were still returned as finished answers.

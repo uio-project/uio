@@ -1,116 +1,145 @@
 # Roadmap
 
-> The road to 1.0: stability → quality tooling → hardening → serve → fleet.
-> uio 1.0 is the **fleet-capable, governance-hardened** cut — "what runs, *and
-> operates*, your agents at 3am."
+> The road to 1.0: a truthful baseline → fenced jobs → open formats → any forge →
+> evals and a front door. uio 1.0 is the promise that the job files people have
+> written keep working, on whichever forge they use.
 
 This is the narrative companion to the
 [org project board](https://github.com/orgs/uio-project/projects/1). The board
-is authoritative for status and sequencing; this page explains the *why* and the
-architecture behind the milestone themes. Decisions are logged in
-[design decisions](18-design-decisions.md); the PM model (types, labels,
-milestones, epics) is described in [project management](project-management.md).
+is authoritative for status and order; this page explains the *why*. Decisions
+are logged in [design decisions](18-design-decisions.md); the PM model (types,
+labels, milestones, epics) is described in
+[project management](project-management.md).
+
+## Why the roadmap changed
+
+The roadmap written in July 2026 aimed at a fleet-capable 1.0: a `uio serve`
+daemon, a queue and a cluster. It was re-cut in December 2026
+([#369](https://github.com/uio-project/uio/issues/369)) for two reasons.
+
+- **Running agents from files in a repository became a product on GitHub
+  itself.** GitHub Agentic Workflows became generally available in October 2026,
+  and every major coding assistant has a headless mode. Off GitHub there is no
+  equivalent: GitHub's product runs on GitHub, and GitLab's agent platform needs
+  a paid tier.
+- **uio got its first production consumer.** A private job runner on a
+  self-hosted GitLab starts unattended, read-only runs on a schedule. In its
+  first three weeks it found three faults the roadmap had not planned for
+  ([#359](https://github.com/uio-project/uio/issues/359),
+  [#361](https://github.com/uio-project/uio/issues/361),
+  [#365](https://github.com/uio-project/uio/issues/365)) and used none of the
+  features the roadmap had planned.
+
+So the road now follows what real runs need, toward the place where nothing
+else fits: **agent jobs defined as files in your repository, on any forge, with
+any model.**
+
+## Principles
+
+1. **One fenced run per invocation.** uio is started by what a team already has:
+   a pipeline schedule, a timer. It plans no daemon, queue or fleet of its own.
+2. **The agent holds no credential.** What it may write is named in the job,
+   leaves the run as data (a report, a comment, a patch) and is applied outside
+   the run by something that holds the credential.
+3. **Open formats first.** Where a standard exists, uio reads it as it is:
+   Agent Skills, `AGENTS.md`, the Model Context Protocol. uio keeps a format of
+   its own only for what has none, the agent and the job, and keeps it small.
+4. **The forge is an adapter.** GitHub and GitLab first, Forgejo next. Nothing
+   in uio's core names a forge.
+5. **Real use decides.** A feature is on the road because a run needed it.
 
 ## The two-axis model
 
-- **Milestones** answer *when*: `v0.2` through `v1.0`, release-themed, no
-  calendar dates pre-1.0.
-- **Epics** answer *what initiative*: an epic spans milestones and tracks its
-  children via sub-issues.
+- **Milestones** answer *when*: `v0.2` through `v1.0`. Each has a gate, a
+  condition that says it is done. None has a calendar date before 1.0.
+- **Epics** answer *what initiative*: an epic tracks its children as sub-issues.
 
 ## Milestones
 
-| Milestone | Theme |
-|---|---|
-| **v0.2 — Stability & DX** | Hardening and foundations: structured **run records**, published JSON Schemas, sandboxing spike, security policy, SBOM, community health files. |
-| **v0.3 — Editor, CI & Evals** | The CI-native quality story: GitHub Action, VS Code extension, and the **definition eval framework** (`uio eval`, golden traces, semantic `uio diff`, judge gates). |
-| **v0.4 — Trust & Observability** | Harden the single-process runtime before it becomes a server: sandboxed tool execution, Sigstore/SLSA, secrets indirection, OpenTelemetry export, `uio explain`, checkpoint/resume. |
-| **v0.5 — Serve & Events** | The event-driven runtime: `uio serve` daemon (HTTP API, durable queue, worker pool), webhooks, cron, SSE run streaming, MCP *hosting*, A2A. |
-| **v0.6 — Fleet** | Clustered operation: shared queue, node registry, placement, GitOps fleet manifest, transactional cost leases, **eval-gated canary rollout**, watchdog agents. |
-| **v1.0** | The fleet-capable, governance-hardened cut (DCO, REUSE/SPDX, RFC process). |
+| Milestone | Theme | Gate |
+|---|---|---|
+| **v0.2 — Stability & DX** | A truthful baseline. Remove what does not work or does not fit (the standalone binaries, `uio chat`), fix what real runs exposed, refresh the security policy. | Every page of the docs describes something that works, and no release ships a piece that does not run. |
+| **v0.3 — Fenced jobs** | One `*.job.md` says what a run may read, use and write. Write and edit tools confined to the working directory, typed outputs in an outbox, `uio job apply`, read-only by default, no credential in a run, a record of every run, a locked-down container. | The project's production consumer runs its report jobs and one patch job through uio's job layer, with the same results and cost as before and none of its own fence code left. |
+| **v0.4 — Open formats** | Standard Agent Skills and `AGENTS.md` are read as they are, `*.skill.md` is replaced, schemas are published, and a registry can live on any git host. | A skill folder written for another tool loads unchanged, and uio ships no definition in a skill format of its own. |
+| **v0.5 — Any forge** | A forge interface, GitHub behind it, GitLab as a first-class forge, Forgejo, delivery of an outbox, pipeline templates, and uio itself developed on a self-hosted GitLab. | One job file runs unchanged on two forges, and uio's own repository is one of the proofs. |
+| **v0.6 — Evals & front door** | Definitions get tests (`uio eval`, recorded-run replay). A newcomer gets a docs site and ready-made jobs. | The shipped jobs carry eval suites that run in a pipeline without calling a model, and a ready-made job gives a newcomer a useful report on their own repository. |
+| **v1.0** | The formats are frozen and published: job and agent files, the run record, the forge interface. | Everything above, proven on two forges. |
 
-## Three strategic bets
+## How a fenced job runs
 
-### 1. The run record is the substrate
-
-The JSONL cost ledger records *what a run cost*; the **structured run record**
-(v0.2) records *what happened* — every model call, tool call, routing decision,
-retry, and guardrail hit, in a versioned schema. Everything downstream builds on
-it: OpenTelemetry spans, the `uio explain` audit narrative, eval golden traces,
-checkpoint/resume, and cross-node handoff. It ships first because it is the
-foundation for the rest of the roadmap.
-
-### 2. Definitions get the full SDLC (evals as CI artifacts)
-
-Agent definitions already live in git; v0.3 gives them the missing half of the
-software lifecycle:
-
-- **`*.eval.md` eval suites** live beside the definitions they test and run in
-  CI with real exit codes (assertions: structured-output schema,
-  contains/regex, LLM-judge rubric, cost ceiling).
-- **Golden trace replay** (`uio eval --replay`) re-asserts against recorded run
-  records without live LLM calls — cheap, deterministic eval CI.
-- **`uio diff`** produces an LLM-generated *behavioral* diff of a definition
-  change, posted on the PR by the reviewer identity.
-- The **adaptive runtime** learns from ledger history but expresses every
-  adaptation **as a PR, never runtime mutation** — the audit-first property is
-  non-negotiable.
-
-### 3. The fleet is GitOps on a boring queue
-
-The serve→fleet architecture, chosen over a Kubernetes operator (abandons the
-pip/binary DX; duplicates in etcd what git already provides) and over
-coordinator-free gossip (hard budget caps must be transactional, not eventually
-consistent):
+This is the design the `v0.3` and `v0.5` milestones build. Today uio has the
+run in the middle and not yet the job file, the outbox or the apply step.
 
 ```
-webhooks / cron / A2A                    fleet manifest repo (git)
-        │                                 pinned definition versions,
-        ▼                                 budgets, guardrails, placement
-  ┌───────────┐    durable queue                    │ reconcile
-  │ uio serve │──▶ SQLite (single node)     ┌───────▼───────┐
-  │  (node)   │    Postgres SKIP LOCKED ◀───│ uio serve × N │
-  └───────────┘    (multi-node)             └───────┬───────┘
-        │                                           │
-        ▼                                           ▼
-  run records ──────────▶ fleet ledger (cost leases, append-only)
+  pipeline schedule or timer
+            │
+            ▼
+   ┌─────────────────┐   model calls only    ┌──────────────────────┐
+   │   uio job run   │ ────────────────────▶ │    model endpoint    │
+   │                 │                       │ key and budget live  │
+   │ snapshot of the │                       │ here, not in the run │
+   │ repo, granted   │                       └──────────────────────┘
+   │ tools only, no  │
+   │ credential      │
+   └────────┬────────┘
+            │ writes nothing outside its working directory
+            ▼
+     outbox: report · comment · patch          run record
+            │
+            ▼
+   ┌─────────────────┐   caller's identity   ┌──────────────────────┐
+   │  uio job apply  │ ────────────────────▶ │        forge         │
+   │  no model       │                       │ comment, issue,      │
+   └─────────────────┘                       │ change request       │
+                                             └──────────────────────┘
 ```
 
-- **Stateless workers, pluggable queue.** `uio serve` (v0.5) runs against an
-  embedded SQLite queue; v0.6 swaps in the Postgres `FOR UPDATE SKIP LOCKED`
-  reference backend behind the same interface. No leader election — the
-  database coordinates, git decides.
-- **Git is the control plane.** A fleet-manifest repo declares which definition
-  versions, budgets, guardrail overrides, and placement rules are live; nodes
-  converge on it, reusing the registry machinery.
-- **Cost leases.** A run must reserve its `max_cost_usd` against the shared
-  ledger before starting, making fleet-wide budget caps transactional.
-- **Headline: eval-gated canary rollout.** A definition change is a PR to the
-  fleet manifest; canary nodes run its eval suite plus a shadow slice of live
-  events; a judge + cost-regression gate promotes or auto-reverts — every step
-  in one append-only fleet ledger. Deploy your agents like code.
-- **The fleet operates itself.** The `fleet-watchdog` is a shipped uio
-  definition: node health, stuck runs, and budget burn-rate are monitored by
-  the same auditable machinery the fleet runs for its users.
+- **Two steps, two sets of rights.** The run can reach the model and nothing
+  else. The apply step can reach the forge and calls no model. An instruction
+  hidden in a file the agent reads finds no credential to use.
+- **The limits are outside the model.** Turns, cost, time and reply size are
+  kept by the runtime, and a budget can be held at the model endpoint. A reply
+  that was cut off or refused is a failed run, never a finished one.
+- **A failed run delivers nothing.** Its partial text is kept for a person to
+  read, and its outbox is marked so that the apply step refuses it.
 
 ## Epic map
 
-| Epic | Initiative | Spans |
+| Epic | Initiative | Milestone |
 |---|---|---|
-| Trustworthy by default | Supply chain (SBOM, Sigstore, SLSA), sandboxed tools, secrets | v0.2–v0.4 |
-| Glass-box runtime | Run records, OpenTelemetry, explain, streaming | v0.2–v0.4 |
-| Front door | Docs site, Homebrew, community health files | v0.2–v0.3 |
-| Definition quality engineering | JSON Schemas, `uio eval`, golden traces, eval gate, `uio diff`, judge gates | v0.2–v0.5 |
-| Adaptive runtime | Checkpoint/resume, routing tuner (as PRs), compaction, memory v2 | v0.4–v0.5 |
-| Agent interop | `uio mcp serve` (host definitions as MCP tools), A2A endpoint | v0.5 |
-| `uio serve` | Daemon, webhooks, cron, run API/SSE | v0.5 |
-| `uio fleet` | Queue, registry, placement, manifest, leases, canary, watchdog | v0.6 |
+| [Fenced jobs](https://github.com/uio-project/uio/issues/371) | Job files, write and edit tools, typed outputs, apply, read-only default, no credential, run records, sandbox, secrets, budgets | v0.3 |
+| [Open formats](https://github.com/uio-project/uio/issues/372) | Agent Skills, `AGENTS.md`, published schemas, registries on any git host, `.mcp.json` | v0.4 |
+| [Any forge](https://github.com/uio-project/uio/issues/373) | Forge interface, GitHub, GitLab, Forgejo, delivery, pipeline templates, development off GitHub | v0.5 |
+| [Definitions get tests](https://github.com/uio-project/uio/issues/302) | `uio eval`, recorded-run replay | v0.6 |
+| [Front door](https://github.com/uio-project/uio/issues/301) | Docs site, ready-made jobs, community health files | v0.6 |
+| [1.0 readiness](https://github.com/uio-project/uio/issues/296) | The gates above, and frozen formats | v1.0 |
+
+## What is not on the road
+
+These were on the July 2026 roadmap and were closed as not planned in
+[#369](https://github.com/uio-project/uio/issues/369), each with a note. Any of
+them can come back when users ask for it.
+
+- **A daemon, a queue and a fleet** (`uio serve`, `uio fleet`). A pipeline
+  schedule or a timer starts a run, and a budget across runs is kept at the
+  model endpoint.
+- **Hosting definitions as MCP tools, and an A2A endpoint.** uio stays an MCP
+  client.
+- **An editor extension, standalone binaries and a Homebrew tap.** uio installs
+  with pip or runs from its container image, and published schemas give any
+  editor completion and validation.
+- **Signing and provenance beyond PyPI's own attestations, DCO, REUSE and a
+  formal RFC process.** Worth their upkeep once there are users and
+  contributors who need them.
 
 ## What 1.0 means
 
-1.0 is deliberately *after* the fleet work: serve and fleet churn public
-interfaces (run-record schema, queue API, frontmatter keys), and pre-1.0 is the
-license to break them. The [1.0 readiness epic](https://github.com/uio-project/uio/issues/296)
-gates the cut on: `uio serve` GA, the eval-gated canary headline, and
-[governance hardening](https://github.com/uio-project/uio/issues/295)
-(DCO, REUSE/SPDX, public RFC process).
+1.0 is the promise that files keep working. Before it, formats may break, and
+two planned changes do: the default set of tools becomes read-only
+([#378](https://github.com/uio-project/uio/issues/378)), and `*.skill.md` is
+replaced by standard skill folders
+([#383](https://github.com/uio-project/uio/issues/383)). The
+[1.0 readiness epic](https://github.com/uio-project/uio/issues/296) gates the
+cut on the three themes above, on frozen and published formats
+([#322](https://github.com/uio-project/uio/issues/322)), and on shipped
+definitions that carry their own tests.

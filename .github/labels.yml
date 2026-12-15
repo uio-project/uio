@@ -76,10 +76,10 @@
   description: "CI, workflows, and build config"
 - name: "component:serve"
   color: c5def5
-  description: "Serve daemon and event triggers (uio/serve, planned)"
+  description: "Serve daemon and event triggers (no longer planned)"
 - name: "component:fleet"
   color: c5def5
-  description: "Fleet / clustered operation (uio/fleet, planned)"
+  description: "Fleet / clustered operation (no longer planned)"
 - name: "component:eval"
   color: c5def5
   description: "Definition eval framework (uio/eval, planned)"

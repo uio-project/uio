@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The roadmap and the positioning are re-cut (#369). uio is described as what it
+  is for: agent jobs defined as files in a repository, on any forge, with any
+  model. The README no longer says that other tools cannot run headless, and it
+  separates what uio does today from what is planned. The road to 1.0 is now
+  fenced jobs, open formats and any forge, each milestone with a gate in place
+  of a date; the `uio serve` daemon and the fleet are no longer planned. The
+  milestones in `.github/project.yml` are renamed to match, and the decision log
+  records why. No behaviour changes with this entry.
+
 ### Fixed
 
 - A reply the provider ended early (#365):

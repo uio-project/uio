@@ -32,8 +32,9 @@ Milestones answer *when* work happens. They are declared under `milestones:` in
 [`.github/project.yml`](../.github/project.yml). The historical `M1–M7` phases
 (the completed GitHub-App-identity initiative) are retained `closed`; live work
 uses six release-themed milestones (`v0.2 — Stability & DX` through `v1.0`; see
-the [roadmap](21-roadmap.md) for each milestone's theme), or the `backlog` label
-when unscheduled.
+the [roadmap](21-roadmap.md) for each milestone's theme and its gate), or the
+`backlog` label when unscheduled. A milestone has a gate, a condition that says
+it is done, and no calendar date before 1.0.
 
 ## The board
 
@@ -42,6 +43,13 @@ custom fields (`Effort`, `Start date`, `Target date`, `Order`) declared in
 `project.yml`. Board **views** and the **auto-add** workflow are not exposed by
 the GitHub API and are configured manually — see the
 [project-setup runbook](runbooks/github-project-setup.md#manual-residue-no-github-api).
+
+Every open item carries an `Order` number, so that sorting the board by it gives
+the intended sequence. An issue's number is its milestone's rank times 100 plus
+its position in the milestone (`v0.2` is rank 1, `v1.0` is rank 6, the backlog
+is rank 9). An epic sits 50 below the first milestone it spans, just ahead of
+that milestone's issues. Set it at triage, and renumber a milestone when its
+order changes.
 
 ## Declarative reconciler
 
