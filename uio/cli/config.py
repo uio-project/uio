@@ -7,7 +7,7 @@ from pathlib import Path
 
 import click
 
-from uio.config import get_starter_toml, load_config
+from uio.config import get_starter_toml, load_config, resolve_provider
 from uio.core.clients import PROVIDER_DEFAULTS, PROVIDER_SMALL_MODELS
 from uio.core.routing import PROVIDER_KEY_ENV, provider_credential, select_provider_chain
 
@@ -28,7 +28,7 @@ def config_show_cmd() -> None:
     """
     cfg = load_config()
     chain = select_provider_chain(
-        cfg["runtime"].get("default_provider"),
+        resolve_provider(None, cfg),
         routing_chain=cfg["runtime"].get("routing_chain"),
     )
 
@@ -63,6 +63,10 @@ def config_show_cmd() -> None:
     click.echo(f"  Timeout:      {cfg['runtime']['timeout']}s")
     if cfg["large_agents"]["names"]:
         click.echo(f"  Large agents: {', '.join(cfg['large_agents']['names'])}")
+    if os.environ.get("LLM_PROVIDER"):
+        click.echo(f"  Provider (env): {os.environ['LLM_PROVIDER']}")
+    elif cfg["runtime"].get("default_provider"):
+        click.echo(f"  Provider (uio.toml): {cfg['runtime']['default_provider']}")
     if os.environ.get("OPENAI_BASE_URL"):
         click.echo(f"  Base URL:     {os.environ['OPENAI_BASE_URL']}")
     if os.environ.get("LLM_MODEL"):

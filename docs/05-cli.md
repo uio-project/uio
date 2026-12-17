@@ -68,7 +68,7 @@ The following flags apply to `agent run`, `skill run`, and `prompt run` (`prompt
 | `--model` | string | inferred | Model name override; bypasses tier selection entirely |
 | `--complexity` | `large\|small` | inferred | Complexity tier override |
 | `--base-url` | URL | env/config | The provider's base URL: an OpenAI-compatible endpoint (LiteLLM, Azure, local proxy), Ollama, or an Anthropic gateway |
-| `--timeout` | integer | 300 | Per-command shell timeout in seconds |
+| `--timeout` | integer | 300 | Per-command shell timeout in seconds; overrides the definition's `timeout:` field, which overrides `uio.toml` `timeout` |
 | `--no-mcp` | flag | off | Disable GitHub MCP server even when token is set |
 | `--shell` | `bash\|sh\|zsh\|powershell\|pwsh` | auto | Shell for `run_command`; auto-detects platform (PowerShell on Windows, bash/sh on POSIX) |
 
@@ -346,7 +346,7 @@ See [Cost ledger](10-cost.md) for `jq` recipes and the full ledger schema.
 
 ### `uio config show`
 
-Prints the resolved configuration: provider chain with key status, default models per provider, definition dirs, cost ledger path, and timeout.
+Prints the resolved configuration: provider chain with key status, default models per provider, definition dirs, cost ledger path, and timeout. When a default provider is set, it also prints it and where it came from: `Provider (env)` for `LLM_PROVIDER`, `Provider (uio.toml)` for `default_provider`.
 
 ```bash
 uio config show
@@ -609,7 +609,7 @@ Add-Content $PROFILE "`nuio completion pwsh | Out-String | Invoke-Expression"
 | `GITHUB_PERSONAL_ACCESS_TOKEN` | Enables GitHub MCP server; used for registry fetches | — |
 | `GITHUB_TOKEN` | Alternative to `GITHUB_PERSONAL_ACCESS_TOKEN` | — |
 | `MCP_GITHUB_COMMAND` | Override MCP server launch command | `[mcp.github].command` in uio.toml |
-| `LLM_PROVIDER` | Default provider | `--provider` flag, `uio.toml` `default_provider` |
+| `LLM_PROVIDER` | Default provider; overrides `uio.toml` `default_provider` | `--provider` flag |
 | `LLM_MODEL` | Default model | `--model` flag |
 
 **Setting variables on Windows (PowerShell):**

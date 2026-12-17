@@ -11,7 +11,7 @@ from typing import NamedTuple
 import click
 
 from uio.cli._helpers import list_definitions, print_definition_table
-from uio.config import load_config
+from uio.config import load_config, resolve_provider, resolve_timeout
 from uio.core.ledger import estimate_cost_usd
 from uio.core.routing import infer_complexity
 from uio.core.runner import (
@@ -124,7 +124,7 @@ def _run_foreach(
             run_agent(
                 agent_name,
                 item,
-                provider=provider or cfg["runtime"].get("default_provider"),
+                provider=resolve_provider(provider, cfg),
                 model=model,
                 complexity=complexity,
                 base_url=base_url,
@@ -318,7 +318,9 @@ def agent_run_cmd(
       uio agent run my-agent --foreach @items.txt --concurrency 8
     """
     cfg = load_config()
-    resolved_timeout = timeout or cfg["runtime"]["timeout"]
+    resolved_timeout = resolve_timeout(
+        timeout, str(_definition_path(cfg["dirs"]["agents"], agent_name)), cfg
+    )
 
     if concurrency != _FOREACH_CONCURRENCY_DEFAULT and foreach is None:
         raise click.UsageError("--concurrency requires --foreach.")
@@ -356,7 +358,7 @@ def agent_run_cmd(
         run_agent(
             agent_name,
             arg,
-            provider=provider or cfg["runtime"].get("default_provider"),
+            provider=resolve_provider(provider, cfg),
             model=model,
             complexity=complexity,
             base_url=base_url,

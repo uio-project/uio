@@ -148,5 +148,34 @@ def load_config(path: str = "uio.toml") -> dict:
     }
 
 
+def resolve_provider(flag: str | None, cfg: dict) -> str | None:
+    """Return the provider to use, or ``None`` to auto-route.
+
+    Order: the ``--provider`` flag, then the ``LLM_PROVIDER`` environment
+    variable, then ``default_provider`` in ``uio.toml``.
+    """
+    return flag or os.environ.get("LLM_PROVIDER") or cfg["runtime"].get("default_provider")
+
+
+def resolve_timeout(flag: int | None, definition_path: str, cfg: dict) -> int:
+    """Return the per-command shell timeout for a run of *definition_path*.
+
+    Order: the ``--timeout`` flag, then the definition's ``timeout:``
+    frontmatter field, then ``timeout`` in ``uio.toml``.  A missing definition
+    file, or a ``timeout:`` that is not a whole number of seconds above zero,
+    falls through to ``uio.toml``; ``uio validate`` reports the latter.
+    """
+    if flag:
+        return flag
+    if os.path.exists(definition_path):
+        from uio.schema.parser import is_valid_timeout, parse_definition_file
+
+        fm, _ = parse_definition_file(definition_path)
+        value = fm.get("timeout")
+        if is_valid_timeout(value):
+            return value
+    return cfg["runtime"]["timeout"]
+
+
 def get_starter_toml() -> str:
     return _STARTER_TOML

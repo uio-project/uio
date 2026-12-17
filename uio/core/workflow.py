@@ -77,6 +77,7 @@ def run_workflow(
     no_mcp: bool = False,
     shell: str | None = None,
 ) -> None:
+    from uio.config import resolve_provider, resolve_timeout
     from uio.core.runner import (
         GuardrailError,
         IdentityError,
@@ -137,9 +138,9 @@ def run_workflow(
             result = run_agent(
                 runner_name,
                 step_arg,
-                provider=provider or cfg["runtime"].get("default_provider"),
+                provider=resolve_provider(provider, cfg),
                 model=model,
-                timeout=cfg["runtime"]["timeout"],
+                timeout=resolve_timeout(None, def_path, cfg),
                 no_mcp=no_mcp,
                 mcp_cfg=cfg["mcp"],
                 mcp_plugins=cfg.get("mcp_plugins", []),

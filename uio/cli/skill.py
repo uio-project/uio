@@ -8,7 +8,7 @@ from pathlib import Path
 import click
 
 from uio.cli._helpers import list_definitions, print_definition_table
-from uio.config import load_config
+from uio.config import load_config, resolve_provider, resolve_timeout
 from uio.core.runner import (
     GuardrailError,
     IdentityError,
@@ -85,11 +85,11 @@ def skill_run_cmd(
         run_agent(
             skill_name,
             arg,
-            provider=provider or cfg["runtime"].get("default_provider"),
+            provider=resolve_provider(provider, cfg),
             model=model,
             complexity=complexity,
             base_url=base_url,
-            timeout=timeout or cfg["runtime"]["timeout"],
+            timeout=resolve_timeout(timeout, definition_path, cfg),
             no_mcp=no_mcp,
             mcp_cfg=cfg["mcp"],
             mcp_plugins=cfg["mcp_plugins"],

@@ -588,3 +588,22 @@ def test_check_schema_support_ollama_warns(tmp_path):
     warnings = check_schema_support(str(f), fm, "ollama")
     assert len(warnings) == 1
     assert "ollama" in warnings[0]
+
+
+def test_validate_timeout_whole_seconds_accepted(tmp_path):
+    """'timeout:' set to a whole number of seconds above zero is valid."""
+    f = tmp_path / "a.agent.md"
+    f.write_text("---\nname: A\ndescription: D.\ntimeout: 600\n---\nBody.")
+    fm, _ = parse_definition_file(str(f))
+    assert validate_definition(str(f), fm) == []
+
+
+def test_validate_timeout_invalid_values_are_errors(tmp_path):
+    """'timeout:' that is not a whole number of seconds above zero is an error."""
+    for value in ("0", "-5", "1.5", "'300'", "true", "fast"):
+        f = tmp_path / "a.agent.md"
+        f.write_text(f"---\nname: A\ndescription: D.\ntimeout: {value}\n---\nBody.")
+        fm, _ = parse_definition_file(str(f))
+        errors = validate_definition(str(f), fm)
+        assert len(errors) == 1, value
+        assert "timeout" in errors[0]

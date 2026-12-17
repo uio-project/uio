@@ -43,6 +43,8 @@ For every configurable setting, the resolution order is (highest priority first)
 3. **`uio.toml`** — `default_provider`, `timeout`, etc.
 4. **Built-in default** — see table below
 
+The per-command shell timeout has one more level: a definition's `timeout:` frontmatter field sits between the `--timeout` flag and `timeout` in `uio.toml`.
+
 ---
 
 ## Complete key reference
@@ -81,7 +83,7 @@ agents = "/home/alice/shared-agents"
 
 | Key | Default | Description |
 |---|---|---|
-| `default_provider` | `null` | Provider to use when no `--provider` flag is given. One of `gemini`, `openai`, `ollama`, `anthropic`. |
+| `default_provider` | `null` | Provider to use when no `--provider` flag is given and `LLM_PROVIDER` is not set. One of `gemini`, `openai`, `ollama`, `anthropic`. |
 | `routing_chain` | `["ollama","openai","gemini","anthropic"]` | Ordered list of providers to try during auto-routing. Overrides the built-in default chain for this project. |
 | `cost_ledger` | `uio_cost.jsonl` | Path to the cost ledger file (relative to CWD) |
 | `timeout` | `300` | Default per-command shell timeout in seconds for `run_command` calls |

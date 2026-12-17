@@ -226,12 +226,23 @@ def check_inheritance_cycles(paths: list[str]) -> list[str]:
     return warnings
 
 
+def is_valid_timeout(value: object) -> bool:
+    """Return True when *value* is a whole number of seconds above zero."""
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
 def validate_definition(path: str, frontmatter: dict) -> list[str]:
     """Return a list of error/warning strings. Empty list means valid."""
     errors = []
     for field in REQUIRED_FIELDS:
         if not frontmatter.get(field):
             errors.append(f"{path}: missing required field '{field}'")
+    # timeout: per-command shell timeout in seconds
+    if "timeout" in frontmatter and not is_valid_timeout(frontmatter["timeout"]):
+        errors.append(
+            f"{path}: 'timeout' must be a whole number of seconds above zero,"
+            f" got {frontmatter['timeout']!r}"
+        )
     # guardrails block validation
     guardrails = frontmatter.get("guardrails")
     if guardrails is not None and not isinstance(guardrails, dict):

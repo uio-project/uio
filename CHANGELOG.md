@@ -36,6 +36,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Two settings the docs promised were never read:
+  - **`LLM_PROVIDER`.** The environment variable now sets the default provider, as documented:
+    the `--provider` flag wins over it, and it wins over `default_provider` in `uio.toml`. This
+    holds for `agent run`, `skill run`, `prompt run`, `workflow run` and `chat`, and for the
+    routing chain `uio config show` prints; `config show` also says where the provider came from.
+  - **A definition's `timeout:`.** The frontmatter field was accepted and ignored. It now sets the
+    per-command shell timeout for every run of that definition, workflow steps included: the
+    `--timeout` flag wins over it, and it wins over `timeout` in `uio.toml`. `uio validate`
+    reports a value that is not a whole number of seconds above zero as an error.
 - A path that cannot be one (a NUL byte in it, or a number) is answered with an error by the file
   tools. It used to raise, which the run took for a failure of the provider and went on to the next
   one in the chain (#374).

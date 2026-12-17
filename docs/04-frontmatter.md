@@ -48,7 +48,7 @@ vcs-identity: planner
 | `description` | string | Yes | — | One-line summary |
 | `complexity` | `large` \| `small` | No | `small` | Model tier selection — see below |
 | `capabilities` | list of strings | No | — | Declares which tool families the agent uses. This is a *declaration*, not a callable — it does not make tools available; it documents intent and triggers runtime behaviour such as preamble injection. Enforced by `validate_definition()` — unknown capability values produce an error. Accepted values: `vcs`, `db`, `browser`, `search`, `chat`, `tracker`, `ci`, `cloud`, `docs`, `monitor`, `email`, `vector`, `container`, `fs`, `http`, `kv`, `git`, `thinking`. |
-| `timeout` | integer (seconds) | No | 300 | Per-command shell timeout for `run_command` calls |
+| `timeout` | integer (seconds) | No | `runtime.timeout` (300) | Per-command shell timeout for `run_command` calls. Overrides `runtime.timeout` in `uio.toml`; the `--timeout` flag overrides it. Must be a whole number of seconds above zero — `uio validate` reports any other value as an error |
 | `vcs-identity` | `planner` \| `coder` \| `reviewer` \| `closer` | No | — | VCS App identity to obtain for this agent's repository operations — see below |
 | `vcs-provider` | `github` \| `gitlab` | No | `github` | VCS platform targeted by `vcs-identity`; controls which MCP tool aliases are injected |
 | `max_tokens` | integer | No | `16000` | Overrides `runtime.anthropic_max_tokens` for this agent; Anthropic provider only — see [`max_tokens`](#max_tokens) below |

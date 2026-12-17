@@ -7,7 +7,7 @@ import json
 
 import click
 
-from uio.config import load_config
+from uio.config import load_config, resolve_provider
 from uio.core.clients import (
     AnthropicClient,
     GeminiClient,
@@ -366,7 +366,7 @@ def chat_cmd(
             raise SystemExit(1)
 
     tool_schemas = [TOOL_SCHEMA] if tools else []
-    provider_chain = select_provider_chain(provider or cfg["runtime"].get("default_provider"))
+    provider_chain = select_provider_chain(resolve_provider(provider, cfg))
     chosen_provider: str | None = None
     resolved_model: str | None = None
     client: LLMClient | None = None
