@@ -15,7 +15,7 @@ from uio.registry.manifest import (
     search_definitions,
     validate_manifest,
 )
-from uio.schema.parser import validate_definition, parse_definition_file
+from uio.schema.parser import check_unknown_keys, validate_definition, parse_definition_file
 
 
 @click.group("registry", no_args_is_help=True)
@@ -130,10 +130,17 @@ def registry_update_cmd(registry: str | None) -> None:
         registries = [r for r in registries if r.get("name") == registry]
         if not registries:
             raise click.ClickException(f"Registry '{registry}' not found in uio.toml.")
+        if not any(r.get("enabled", True) for r in registries):
+            raise click.ClickException(
+                f"Registry '{registry}' is disabled (enabled = false in uio.toml) — skipped."
+            )
 
     errors = 0
     for reg in registries:
         name = reg.get("name", "?")
+        if not reg.get("enabled", True):
+            click.echo(f"  {name}: skipped (disabled)")
+            continue
         try:
             manifest = fetch_manifest(reg, force=True)
             errs = validate_manifest(manifest)
@@ -251,6 +258,7 @@ def registry_install_cmd(name: str, registry: str | None, pin: bool, force: bool
     try:
         fm, _ = parse_definition_file(str(dest))
         warnings = validate_definition(str(dest), fm)
+        warnings.extend(check_unknown_keys(str(dest), fm))
         for w in warnings:
             click.echo(f"  Warning: {w}", err=True)
     except Exception as exc:

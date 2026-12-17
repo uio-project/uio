@@ -101,6 +101,13 @@ def test_build_memory_section_multiple_entries_separated(tmp_path):
     assert "---" in section
 
 
+def test_build_memory_section_name_falls_back_to_stem_without_memory_suffix(tmp_path):
+    (tmp_path / "project-context.memory.md").write_text("---\nscope: project\n---\nFact.\n")
+    section = build_memory_section(str(tmp_path))
+    assert "### project-context\n" in section
+    assert "project-context.memory" not in section
+
+
 # ---------------------------------------------------------------------------
 # clear_session_memory
 # ---------------------------------------------------------------------------
@@ -188,6 +195,13 @@ def test_clear_session_memory_returns_cleared(tmp_path):
     assert cleared == [("s", "session")]
 
 
+def test_clear_memory_returns_stem_without_memory_suffix_when_name_absent(tmp_path):
+    (tmp_path / "scratch.memory.md").write_text("---\nscope: session\n---\nData.\n")
+    assert clear_session_memory(str(tmp_path)) == [("scratch", "session")]
+    (tmp_path / "notes.memory.md").write_text("---\nscope: project\n---\nData.\n")
+    assert clear_all_memory(str(tmp_path)) == [("notes", "project")]
+
+
 def test_clear_session_memory_returns_empty_when_nothing_to_clear(tmp_path):
     _write_memory(tmp_path, "p.memory.md", "p", "project", "Data.")
     cleared = clear_session_memory(str(tmp_path))
@@ -262,6 +276,20 @@ def test_memory_view_missing(memory_dir):
     runner = CliRunner()
     result = runner.invoke(main, ["memory", "view", "nonexistent"])
     assert result.exit_code != 0
+
+
+def test_memory_view_and_list_by_stem_when_name_absent(memory_dir):
+    (memory_dir / "project-context.memory.md").write_text(
+        "---\nscope: project\n---\nStem context.\n"
+    )
+    runner = CliRunner()
+    result = runner.invoke(main, ["memory", "view", "project-context"])
+    assert result.exit_code == 0
+    assert "Stem context." in result.output
+    result = runner.invoke(main, ["memory", "list"])
+    assert result.exit_code == 0
+    assert "project-context.memory" not in result.output
+    assert "project-context" in result.output
 
 
 # ---------------------------------------------------------------------------

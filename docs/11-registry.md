@@ -178,7 +178,7 @@ uio registry update
 uio registry update --registry official
 ```
 
-On success, prints the number of definitions per registry. Exits 1 if any registry fails to refresh.
+On success, prints the number of definitions per registry. Disabled registries are skipped, and the output says so. Exits 1 if any registry fails to refresh, or if `--registry` names a disabled registry.
 
 ---
 

@@ -7,6 +7,7 @@ from glob import glob
 from pathlib import Path
 
 import click
+import yaml
 
 from uio import __version__
 from uio.cli.agent import agent_group
@@ -23,6 +24,7 @@ from uio.cli.skill import skill_group
 from uio.cli.workflow import workflow_group
 from uio.config import load_config
 from uio.examples import EXAMPLES
+from uio.registry.manifest import validate_manifest
 from uio.schema.parser import (
     check_heading_format,
     check_identity_env,
@@ -248,6 +250,18 @@ def validate_cmd(strict: bool) -> None:
 
     # Resolve inheritance chains and warn on cycles / missing parents
     warnings.extend(check_inheritance_cycles(all_definition_paths))
+
+    # In a registry repo directory, check the registry.yaml manifest schema too
+    manifest_path = Path("registry.yaml")
+    if manifest_path.exists():
+        total += 1
+        try:
+            manifest = yaml.safe_load(manifest_path.read_text()) or {}
+            manifest_errors = validate_manifest(manifest)
+        except Exception as e:
+            errors.append(f"{manifest_path}: could not parse: {e}")
+        else:
+            errors.extend(f"{manifest_path}: {err}" for err in manifest_errors)
 
     if total == 0:
         click.echo("  No definition files found.")

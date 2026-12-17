@@ -551,7 +551,7 @@ uio registry search code --registry official
 
 ### `uio registry update`
 
-Force-refreshes all cached registry manifests. Exits 1 if any registry fails.
+Force-refreshes all cached registry manifests. Disabled registries are skipped. Exits 1 if any registry fails.
 
 ```bash
 uio registry update

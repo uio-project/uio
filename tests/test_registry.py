@@ -9,7 +9,8 @@ import pytest
 import yaml
 from click.testing import CliRunner
 
-from uio.cli.registry import registry_install_cmd
+from uio.cli.main import main
+from uio.cli.registry import registry_install_cmd, registry_update_cmd
 from uio.registry.manifest import (
     _raw_url,
     fetch_definition_content,
@@ -422,3 +423,76 @@ def test_install_no_warning_when_no_duplicate(tmp_path):
     assert result.exit_code == 0
     assert "also found" not in result.output
     _ = reg2_manifest  # unused; kept to clarify intent
+
+
+def test_install_warns_on_unknown_frontmatter_keys(tmp_path):
+    """The installed file is checked for unknown keys, as uio validate does."""
+    cfg = _make_cfg(tmp_path, [REG])
+    manifest = yaml.safe_load(MANIFEST_WITH_SUMMARISE)
+    injected = DEFINITION_CONTENT.replace("---\n\n", "injected-key: x\n---\n\n", 1)
+
+    with (
+        patch("uio.cli.registry.load_config", return_value=cfg),
+        patch("uio.cli.registry.fetch_manifest", return_value=manifest),
+        patch("uio.cli.registry.fetch_definition_content", return_value=injected),
+    ):
+        result = CliRunner().invoke(registry_install_cmd, ["summarise"])
+
+    assert result.exit_code == 0
+    assert "unknown frontmatter key 'injected-key'" in result.output
+
+
+# ── registry_update_cmd and disabled registries ───────────────────────────────
+
+
+def test_update_skips_disabled_registry(tmp_path):
+    disabled = {**REG, "name": "off", "enabled": False}
+    cfg = _make_cfg(tmp_path, [REG, disabled])
+    manifest = yaml.safe_load(MANIFEST_YAML)
+
+    with (
+        patch("uio.cli.registry.load_config", return_value=cfg),
+        patch("uio.cli.registry.fetch_manifest", return_value=manifest) as mock_fetch,
+    ):
+        result = CliRunner().invoke(registry_update_cmd, [])
+
+    assert result.exit_code == 0
+    mock_fetch.assert_called_once_with(REG, force=True)
+    assert "off: skipped (disabled)" in result.output
+    assert "official: updated (3 definitions)" in result.output
+
+
+def test_update_named_disabled_registry_is_an_error(tmp_path):
+    disabled = {**REG, "enabled": False}
+    cfg = _make_cfg(tmp_path, [disabled])
+
+    with (
+        patch("uio.cli.registry.load_config", return_value=cfg),
+        patch("uio.cli.registry.fetch_manifest") as mock_fetch,
+    ):
+        result = CliRunner().invoke(registry_update_cmd, ["--registry", "official"])
+
+    assert result.exit_code != 0
+    mock_fetch.assert_not_called()
+    assert "disabled" in result.output
+
+
+# ── uio validate in a registry repo directory ─────────────────────────────────
+
+
+def test_validate_accepts_valid_registry_manifest(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "registry.yaml").write_text(MANIFEST_YAML)
+    result = CliRunner().invoke(main, ["validate"])
+    assert result.exit_code == 0
+
+
+def test_validate_reports_invalid_registry_manifest(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "registry.yaml").write_text(
+        "definitions:\n  - name: x\n    type: wizard\n    path: x.md\n    description: d\n"
+    )
+    result = CliRunner().invoke(main, ["validate"])
+    assert result.exit_code == 1
+    assert "registry.yaml: missing or non-integer 'version' field" in result.output
+    assert "wizard" in result.output

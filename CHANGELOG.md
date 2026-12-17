@@ -45,6 +45,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     per-command shell timeout for every run of that definition, workflow steps included: the
     `--timeout` flag wins over it, and it wins over `timeout` in `uio.toml`. `uio validate`
     reports a value that is not a whole number of seconds above zero as an error.
+- The registry and memory commands now do what the docs say:
+  - **`uio registry update` skips a registry with `enabled = false`**, as search and install do,
+    and prints that it skipped it. It used to fetch it. Naming a disabled registry with
+    `--registry` is an error, as it is for install.
+  - **`uio registry install` warns on unknown frontmatter keys** in the installed file, with the
+    same check `uio validate` uses. It used to check required fields and value types only.
+  - **`uio validate` checks `registry.yaml`** when run in a registry repo directory, with the
+    checks `uio registry update` applies to a fetched manifest. It used to read no manifest.
+  - **A memory file without `name:` is named after its file without `.memory.md`**:
+    `project-context.memory.md` is `project-context`, in `uio memory list`, `view` and `clear`
+    and in the `## Persistent Memory` heading. It used to be `project-context.memory`.
 - A path that cannot be one (a NUL byte in it, or a number) is answered with an error by the file
   tools. It used to raise, which the run took for a failure of the provider and went on to the next
   one in the chain (#374).

@@ -36,7 +36,7 @@ def memory_list_cmd() -> None:
         return
     rows = []
     for path, fm, body in entries:
-        name = fm.get("name", Path(path).stem)
+        name = fm.get("name", Path(path).stem.removesuffix(".memory"))
         scope = fm.get("scope", "project")
         tokens = estimate_tokens(body) if body else 0
         rows.append([name, scope, str(tokens)])
@@ -59,7 +59,7 @@ def memory_view_cmd(name: str) -> None:
     memory_dir = cfg["dirs"]["memory"]
     entries = load_memory_files(memory_dir)
     for path, fm, body in entries:
-        if fm.get("name") == name or Path(path).stem == name:
+        if fm.get("name") == name or Path(path).stem.removesuffix(".memory") == name:
             if not body:
                 click.echo(f"  (memory '{name}' is empty)")
                 return

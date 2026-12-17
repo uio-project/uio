@@ -42,7 +42,7 @@ def build_memory_section(memory_dir: str) -> str:
     for _path, fm, body in entries:
         if not body:
             continue
-        name = fm.get("name", Path(_path).stem)
+        name = fm.get("name", Path(_path).stem.removesuffix(".memory"))
         parts.append(f"### {name}\n\n{body}")
     if not parts:
         return ""
@@ -58,7 +58,7 @@ def clear_session_memory(memory_dir: str) -> list[tuple[str, str]]:
     for path, fm, _body in load_memory_files(memory_dir):
         if fm.get("scope") == "session":
             write_memory_body(path, fm, "")
-            cleared.append((fm.get("name", Path(path).stem), "session"))
+            cleared.append((fm.get("name", Path(path).stem.removesuffix(".memory")), "session"))
     return cleared
 
 
@@ -68,7 +68,8 @@ def clear_all_memory(memory_dir: str) -> list[tuple[str, str]]:
     for path, fm, body in load_memory_files(memory_dir):
         if body:
             write_memory_body(path, fm, "")
-            cleared.append((fm.get("name", Path(path).stem), fm.get("scope", "project")))
+            name = fm.get("name", Path(path).stem.removesuffix(".memory"))
+            cleared.append((name, fm.get("scope", "project")))
     return cleared
 
 
