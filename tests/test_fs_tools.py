@@ -1,4 +1,4 @@
-"""The read-only file tools, and the dispatch that keeps an agent to the tools it was offered."""
+"""The file tools that only read, and the dispatch that keeps an agent to the tools it was offered."""
 
 from __future__ import annotations
 

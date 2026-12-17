@@ -16,7 +16,7 @@ Every `uio` definition is a markdown file. The file type is encoded in the filen
 
 An agent runs in a **multi-turn tool-use loop**. The definition body becomes the system prompt. The runtime sends the system prompt and an initial user message to the model, then alternates between letting the model call tools and feeding tool results back until the model produces a response with no tool calls (or the 10-iteration cap is reached).
 
-The only built-in tool is `run_command`, which runs any shell command and returns stdout + stderr. If a GitHub token is set, MCP tools are also available (see [MCP integration](08-mcp.md)).
+Unless its frontmatter says otherwise, an agent has one built-in tool: `run_command`, which runs any shell command and returns stdout + stderr. [`builtin-tools`](04-frontmatter.md#builtin-tools) can give it file tools instead, to read files or to change them, inside its working directory only. If a GitHub token is set, MCP tools are also available (see [MCP integration](08-mcp.md)).
 
 Use an agent when the task requires **intermediate decisions** — reading a file to decide what to do next, running a test to see if a fix worked, querying an API before generating a report.
 

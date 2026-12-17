@@ -13,11 +13,12 @@ uio/
 ├── examples.py              # bundled example definitions (embedded strings)
 ├── core/
 │   ├── clients.py           # LLMClient ABC + provider implementations
+│   ├── fs_tools.py          # the built-in file tools, confined to the working directory
 │   ├── ledger.py            # cost estimation and JSONL append
 │   ├── mcp.py               # MCP stdio client (JSON-RPC 2.0)
 │   ├── routing.py           # provider auto-routing and model-tier selection
 │   ├── runner.py            # main tool-use loop (run_agent)
-│   └── tools.py             # run_command tool execution
+│   └── tools.py             # built-in tool registry, dispatch and run_command
 ├── cli/
 │   ├── main.py              # root click group + init, validate, completion
 │   ├── agent.py             # uio agent subcommands
@@ -115,7 +116,11 @@ The four implementations:
 }
 ```
 
-`execute_tool(tc, *, mcp, timeout)` dispatches on tool name:
+`BUILTIN_TOOLS` maps every built-in tool's name to its schema: `run_command` and the file tools of `uio/core/fs_tools.py`. `DEFAULT_BUILTIN_TOOLS` is what an agent gets without a `builtin-tools:` key.
+
+`execute_tool(tc, *, mcp_clients, timeout, shell_override, allowed, fs_root)` dispatches on tool name:
+- A built-in tool that is not in `allowed` → refused, nothing runs
+- `read_file`, `list_files`, `search_files`, `write_file`, `edit_file` → `execute_fs_tool()`, confined to `fs_root`
 - `run_command` → `subprocess.run(command, shell=True, ...)` with output capped at 32,768 bytes and a configurable timeout (default 300s)
 - `mcp__<server_name>__*` → forwarded to `MCPClient.call_tool()`
 - Anything else → returns `"Unknown tool: <name>"`
@@ -246,6 +251,8 @@ Test modules:
 | `tests/test_ledger.py` | Cost estimation, file append, `OSError` handling |
 | `tests/test_parser.py` | Frontmatter edge cases, list-type fields, missing delimiters |
 | `tests/test_tools.py` | `run_command` execution, timeout, output truncation, unknown tool |
+| `tests/test_fs_tools.py` | The file tools that read, and the dispatch that keeps a run to its tools |
+| `tests/test_fs_write_tools.py` | `write_file` and `edit_file`: confinement, refusals, how a write lands |
 | `tests/test_examples.py` | All bundled examples parse and pass `validate_definition` |
 | `tests/test_registry.py` | URL normalisation, manifest cache/TTL, search, install, pin |
 

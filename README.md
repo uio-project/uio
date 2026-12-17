@@ -27,6 +27,7 @@ uio is for the other cases:
 | Definitions in git | Agents, skills, prompts and workflows as markdown files |
 | Any model | Anthropic, OpenAI-compatible, Gemini and Ollama, with fallback |
 | Read-only runs | File tools that cannot write, run a program or reach the network |
+| Runs that edit without a shell | Write and edit tools, off unless named, that stay inside the working directory |
 | Limits | Caps on cost and turns for each run |
 | Cost records | A JSONL ledger and `uio cost` |
 | Forge identities | Scoped GitHub App identities for planner, coder, reviewer and closer; GitLab through MCP |

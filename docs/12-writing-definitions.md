@@ -51,7 +51,9 @@ You are running inside uio. Two tool families are available:
 Prefer these over `gh` CLI equivalents for GitHub operations.
 ```
 
-Your definition body follows immediately after this preamble. You do not need to explain `run_command` to the model — the preamble already does. Focus your body on what *you* want the agent to do.
+An agent whose frontmatter names other [`builtin-tools`](04-frontmatter.md#builtin-tools) is told about those: which it has, which of them can change a file, and whether there is a shell at all.
+
+Your definition body follows immediately after this preamble. You do not need to explain the built-in tools to the model — the preamble already does. Focus your body on what *you* want the agent to do.
 
 ---
 

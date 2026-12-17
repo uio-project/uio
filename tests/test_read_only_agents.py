@@ -51,7 +51,7 @@ def test_an_agent_is_offered_the_shell_unless_it_names_its_tools():
     )
     assert resolve_builtin_tools({"builtin-tools": "list_files"}) == ("list_files",)
     with pytest.raises(ValueError, match="unknown built-in tool"):
-        resolve_builtin_tools({"builtin-tools": ["write_file"]})
+        resolve_builtin_tools({"builtin-tools": ["delete_file"]})
 
 
 def test_an_agent_without_the_shell_is_not_told_about_one():
@@ -186,13 +186,13 @@ def test_tools_and_final_turn_are_known_and_checked():
     bad = {
         "name": "r",
         "description": "d",
-        "builtin-tools": ["write_file"],
+        "builtin-tools": ["delete_file"],
         "guardrails": {"final_turn": "yes"},
     }
     errors = validate_definition("r.agent.md", bad)
-    assert any("unknown built-in tool 'write_file'" in e for e in errors)
+    assert any("unknown built-in tool 'delete_file'" in e for e in errors)
     assert any("final_turn' must be true or false" in e for e in errors)
-    assert "write_file" not in BUILTIN_TOOLS
+    assert "delete_file" not in BUILTIN_TOOLS
 
 
 def test_an_editors_own_tools_key_is_still_left_alone():

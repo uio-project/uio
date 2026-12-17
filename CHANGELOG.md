@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- An agent can change files without having a shell (#374):
+  - **`write_file` and `edit_file`.** Two built-in tools, off unless `builtin-tools` names them.
+    `write_file` creates a file or replaces the whole of one. `edit_file` replaces one exact piece
+    of text, and changes nothing when that text is absent or occurs more than once, saying which.
+    Both take at most 1,000,000 bytes.
+  - **Confined like the tools that read.** Every path is resolved at the moment of the call, so
+    `..`, an absolute path and a symbolic link that lead out of the working directory are refused,
+    a link made during the run included. Nothing under `.git` can be written, because git runs what
+    its hooks and configuration name.
+  - **Whole or not at all.** A write that fails leaves the old file as it was. The file keeps its
+    mode, and a write-protected one is refused.
+  - **The runtime preamble** says which of an agent's tools can change a file. An agent that has
+    the shell and file tools is told of both; it used to be told the shell was its only tool.
+
 ### Changed
 
 - The roadmap and the positioning are re-cut (#369). uio is described as what it
@@ -20,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A path that cannot be one (a NUL byte in it, or a number) is answered with an error by the file
+  tools. It used to raise, which the run took for a failure of the provider and went on to the next
+  one in the chain (#374).
 - A reply the provider ended early (#365):
   - **A refusal or a full context window is not an answer.** A reply that ended on Anthropic's
     `refusal` or `model_context_window_exceeded`, on `content_filter` or a refusal in the

@@ -75,6 +75,8 @@ writes, and removes the forge from it.
   ([providers](07-providers.md)).
 - **Read-only runs.** An agent can be held to file tools that cannot write, run
   a program or reach the network ([frontmatter](04-frontmatter.md)).
+- **Runs that edit without a shell.** Write and edit tools, off unless the
+  definition names them, that stay inside the working directory.
 - **Limits outside the model.** Caps on cost and turns, and a reply that was cut
   off or refused is a failed run, never a finished one.
 - **Cost records.** A JSONL ledger for every run ([cost](10-cost.md)).

@@ -23,6 +23,7 @@ from uio.core.clients import (
     make_client,
     probe_tool_calling,
 )
+from uio.core.fs_tools import FS_TOOL_SCHEMAS, FS_WRITE_TOOLS
 from uio.core.identities import KNOWN_ROLES
 from uio.core.ledger import DEFAULT_LEDGER_PATH, estimate_cost_usd, write_cost_ledger
 from uio.core.mcp import make_mcp_clients
@@ -434,6 +435,20 @@ def resolve_builtin_tools(frontmatter: dict) -> tuple[str, ...]:
     return tuple(dict.fromkeys(names))
 
 
+def _describe_file_tools(builtin: tuple[str, ...]) -> str:
+    """What the file tools of this run can do, for the preamble."""
+    writers = [f"`{name}`" for name in builtin if name in FS_WRITE_TOOLS]
+    if not writers:
+        return (
+            "They read files inside your working directory and\n"
+            "nothing outside it; nothing here can change a file."
+        )
+    return (
+        "They work on files inside your working directory\n"
+        f"and nothing outside it. Only {' and '.join(writers)} can change a file."
+    )
+
+
 def _build_file_tools_preamble(builtin: tuple[str, ...], has_mcp: bool) -> str:
     """The preamble of an agent that has no shell: what it can do instead."""
     listed = ", ".join(f"`{name}`" for name in builtin) or "none"
@@ -446,8 +461,7 @@ def _build_file_tools_preamble(builtin: tuple[str, ...], has_mcp: bool) -> str:
 ## ℹ️ Runtime — Tools Available
 
 You are running inside uio. There is no shell in this run: `run_command` does not exist.
-The built-in tools you have: {listed}. They read files inside your working directory and
-nothing outside it; nothing here can change a file.
+The built-in tools you have: {listed}. {_describe_file_tools(builtin)}
 {mcp_line}
 ---
 """
@@ -471,11 +485,16 @@ def _build_preamble(
     alias_section = build_tool_alias_section(vcs_provider) if vcs_provider else ""
     if "run_command" not in builtin:
         return _build_file_tools_preamble(builtin, has_mcp) + alias_section
+    file_tools = tuple(name for name in builtin if name in FS_TOOL_SCHEMAS)
+    file_line = ""
+    if file_tools:
+        listed = ", ".join(f"`{name}`" for name in file_tools)
+        file_line = f"\n**File tools**: {listed}. {_describe_file_tools(file_tools)}\n"
     if has_mcp:
         return f"""\
 ## ℹ️ Runtime — Tools Available
 
-You are running inside uio. Two tool families are available:
+You are running inside uio. {"Three" if file_tools else "Two"} tool families are available:
 
 **`run_command`** — execute any shell command (gh CLI, kubectl, s3cmd, etc.)
 Shell: {shell_name} — emit {shell_name}-style commands only.
@@ -483,20 +502,25 @@ Shell: {shell_name} — emit {shell_name}-style commands only.
 **`mcp__<server>__*`** — native MCP tools (typed JSON, full API coverage).
 Active servers and their tool prefixes are listed in the tool schema.
 Prefer MCP tools over `run_command` equivalents when a matching server is available.
-
+{file_line}
 ---
 {alias_section}"""
+    only = (
+        "The ONLY tools available are `run_command` and the file tools below."
+        if file_tools
+        else "The ONLY tool available is `run_command`."
+    )
     return f"""\
 ## ⚠️ Runtime — MCP Tools Unavailable
 
-You are running inside uio. The ONLY tool available is `run_command`.
+You are running inside uio. {only}
 
 MCP tools (mcp__github__*, etc.) do NOT exist in this runtime.
 Calling them will return "Unknown tool" and waste an iteration — do not attempt them.
 
 For ALL GitHub operations, use `run_command` with the `gh` CLI.
 Shell: {shell_name} — emit {shell_name}-style commands only.
-
+{file_line}
 ---
 {alias_section}"""
 

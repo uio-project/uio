@@ -244,7 +244,7 @@ guardrails:
 
 ### `builtin-tools`
 
-The built-in tools the agent is offered. Without this key it gets `run_command`, the shell, as before. An agent that should only read files names the file tools instead, and is then not offered the shell at all, nor told about one:
+The built-in tools the agent is offered. Without this key it gets `run_command`, the shell, as before. An agent that needs no shell names the file tools instead, and is then not offered the shell at all, nor told about one:
 
 | Tool | What it does |
 |---|---|
@@ -252,8 +252,17 @@ The built-in tools the agent is offered. Without this key it gets `run_command`,
 | `read_file` | Read a text file, a page of 2,000 numbered lines at a time (`offset`, `limit`) |
 | `list_files` | List the files matching a glob, such as `**/*.py` (at most 500) |
 | `search_files` | Search file contents for a regular expression (at most 200 matches; `glob`, `ignore_case`) |
+| `write_file` | Create a file, or replace the whole of one (`path`, `content`; at most 1,000,000 bytes). Missing directories are made |
+| `edit_file` | Replace one exact piece of text (`path`, `old_text`, `new_text`; files of at most 1,000,000 bytes) |
 
-The three file tools only read. They work inside the run's working directory: a path that leads out of it, through `..` or a symbolic link, is refused. A call to a built-in tool the agent was not offered returns an error and runs nothing. MCP tools are unaffected.
+The file tools work inside the run's working directory: a path that leads out of it, through `..`, an absolute path or a symbolic link, is refused. A call to a built-in tool the agent was not offered returns an error and runs nothing. MCP tools are unaffected.
+
+`read_file`, `list_files` and `search_files` only read. `write_file` and `edit_file` can change files, so an agent has them only when its `builtin-tools` names them:
+
+- `edit_file` changes nothing when `old_text` is absent from the file or occurs more than once, and tells the model which of the two it was. In a file whose lines all end in CRLF, the line ends of both texts are matched to the file's.
+- A write lands whole or not at all. The file keeps its mode, and a write-protected file is refused.
+- Nothing under a `.git` directory can be written. Git runs the programs its hooks and its configuration name, so a write there would run outside the agent's limits the next time someone uses git in that directory.
+- The run's log has a line for every change made or refused, without the text itself. For an edit it says how many lines were replaced by how many.
 
 ```yaml
 ---
@@ -264,6 +273,19 @@ builtin-tools: [read_file, list_files, search_files]
 guardrails:
   max_turns: 60
   final_turn: true
+---
+```
+
+An agent that corrects what it finds, still without a shell:
+
+```yaml
+---
+name: docs-fixer
+description: Correct the docs where they differ from the code.
+complexity: large
+builtin-tools: [read_file, list_files, search_files, edit_file]
+guardrails:
+  max_turns: 60
 ---
 ```
 

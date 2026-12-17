@@ -6,7 +6,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, NamedTuple
 
-from uio.core.fs_tools import FS_TOOL_SCHEMAS, execute_fs_tool
+from uio.core.fs_tools import FS_TOOL_SCHEMAS, FS_WRITE_TOOLS, execute_fs_tool
 
 if TYPE_CHECKING:
     from uio.core.mcp import MCPClient
@@ -56,7 +56,8 @@ TOOL_SCHEMA = {
 
 
 # Every built-in tool, by name. An agent is offered `run_command` unless its frontmatter's
-# `builtin-tools:` names others; the file tools only read, inside the run's working directory.
+# `builtin-tools:` names others; the file tools stay inside the run's working directory, and only
+# `write_file` and `edit_file` can change a file there.
 BUILTIN_TOOLS: dict[str, dict] = {"run_command": TOOL_SCHEMA, **FS_TOOL_SCHEMAS}
 DEFAULT_BUILTIN_TOOLS: tuple[str, ...] = ("run_command",)
 
@@ -84,7 +85,11 @@ def execute_tool(
     if tc.name in FS_TOOL_SCHEMAS:
         target = tc.args.get("path") or tc.args.get("pattern") or ""
         print(f"  [tool] {tc.name} {target}".rstrip())
-        return execute_fs_tool(tc.name, tc.args, fs_root or ".")
+        result = execute_fs_tool(tc.name, tc.args, fs_root or ".")
+        if tc.name in FS_WRITE_TOOLS:
+            # What changed, or why nothing did, belongs in the log of an unattended run.
+            print(f"  [tool] {result}")
+        return result
     if tc.name == "run_command":
         command = tc.args.get("command", "")
         print(f"  [tool] $ {command}")
