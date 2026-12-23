@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Agent definitions can name [Agent Skills](docs/04-frontmatter.md#skills) in local
+  `SKILL.md` folders (#381). The run sees their descriptions, reads instructions and
+  supporting text on request, and keeps its existing shell permissions. `uio validate`
+  checks the folders and the names that definitions reference.
 - An agent can change files without having a shell (#374):
   - **`write_file` and `edit_file`.** Two built-in tools, off unless `builtin-tools` names them.
     `write_file` creates a file or replaces the whole of one. `edit_file` replaces one exact piece

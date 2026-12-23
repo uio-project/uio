@@ -14,6 +14,7 @@ import time
 from typing import Callable
 
 from uio import __version__
+from uio.core.agent_skills import READ_SKILL, AgentSkill, load_skills
 from uio.core.attribution import build_attribution_instructions
 from uio.core.clients import (
     CONTEXT_FULL,
@@ -472,6 +473,7 @@ def _build_preamble(
     shell_override: str | None = None,
     vcs_provider: str | None = None,
     builtin: tuple[str, ...] = DEFAULT_BUILTIN_TOOLS,
+    skills: dict[str, AgentSkill] | None = None,
 ) -> str:
     """Build the runtime preamble injected before the agent system prompt.
 
@@ -482,10 +484,15 @@ def _build_preamble(
     ``vcs__*`` abstract names map to the active provider's MCP tool names.
     """
     shell_name = shell_override or ("PowerShell" if sys.platform == "win32" else "bash/sh")
-    alias_section = build_tool_alias_section(vcs_provider) if vcs_provider else ""
+    suffix = build_tool_alias_section(vcs_provider) if vcs_provider else ""
+    if skills:
+        builtin = (*builtin, READ_SKILL["name"])
+        suffix += "\n## Available skills (read_skill)\n"
+        suffix += "".join(f"- {name}: {skill.description}\n" for name, skill in skills.items())
+        suffix += "\n"
     if "run_command" not in builtin:
-        return _build_file_tools_preamble(builtin, has_mcp) + alias_section
-    file_tools = tuple(name for name in builtin if name in FS_TOOL_SCHEMAS)
+        return _build_file_tools_preamble(builtin, has_mcp) + suffix
+    file_tools = tuple(name for name in builtin if name in FS_TOOL_SCHEMAS or name == "read_skill")
     file_line = ""
     if file_tools:
         listed = ", ".join(f"`{name}`" for name in file_tools)
@@ -504,7 +511,7 @@ Active servers and their tool prefixes are listed in the tool schema.
 Prefer MCP tools over `run_command` equivalents when a matching server is available.
 {file_line}
 ---
-{alias_section}"""
+{suffix}"""
     only = (
         "The ONLY tools available are `run_command` and the file tools below."
         if file_tools
@@ -522,7 +529,7 @@ For ALL GitHub operations, use `run_command` with the `gh` CLI.
 Shell: {shell_name} — emit {shell_name}-style commands only.
 {file_line}
 ---
-{alias_section}"""
+{suffix}"""
 
 
 def _resolve_output_schema(frontmatter: dict, definition_path: str) -> dict | None:
@@ -610,6 +617,7 @@ def run_agent(
         raise ValueError(f"Error: definition not found at {definition_path}")
 
     frontmatter, body = parse_definition_file(definition_path)
+    skills = load_skills(frontmatter)
 
     output_schema: dict | None = _resolve_output_schema(frontmatter, definition_path)
 
@@ -622,6 +630,8 @@ def run_agent(
     builtin_tools = resolve_builtin_tools(frontmatter)
     fs_root = os.getcwd()
     all_tools = [BUILTIN_TOOLS[name] for name in builtin_tools]
+    if skills:
+        all_tools.append(READ_SKILL)
     failed: list[str] = []
     for server_name, client in list(mcp_clients.items()):
         try:
@@ -645,7 +655,9 @@ def run_agent(
     if role in KNOWN_ROLES or "vcs" in _caps:
         vcs_provider = frontmatter.get("vcs-provider", "github")
 
-    preamble = _build_preamble(bool(mcp_clients), shell_override, vcs_provider, builtin_tools)
+    preamble = _build_preamble(
+        bool(mcp_clients), shell_override, vcs_provider, builtin_tools, skills
+    )
 
     memory_block = build_memory_section(memory_dir) if memory_dir else ""
     memory_suffix = ("\n\n" + memory_block.rstrip()) if memory_block else ""
@@ -838,6 +850,7 @@ def run_agent(
                                         shell_override=shell_override,
                                         allowed=builtin_tools,
                                         fs_root=fs_root,
+                                        skills=skills,
                                     ),
                                 )
                             )

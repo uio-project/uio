@@ -6,6 +6,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, NamedTuple
 
+from uio.core.agent_skills import AgentSkill, read_skill
 from uio.core.fs_tools import FS_TOOL_SCHEMAS, FS_WRITE_TOOLS, execute_fs_tool
 
 if TYPE_CHECKING:
@@ -76,12 +77,15 @@ def execute_tool(
     shell_override: str | None = None,
     allowed: "tuple[str, ...] | list[str] | None" = None,
     fs_root: str | None = None,
+    skills: dict[str, AgentSkill] | None = None,
 ) -> str:
     """Run one tool call. ``allowed`` names the built-in tools this run was offered: a call to
     any other built-in tool is refused, so a model cannot reach the shell by naming it."""
     builtin_allowed = DEFAULT_BUILTIN_TOOLS if allowed is None else tuple(allowed)
     if tc.name in BUILTIN_TOOLS and tc.name not in builtin_allowed:
         return f"Error: the tool {tc.name!r} is not available in this run"
+    if skills and tc.name == "read_skill":
+        return read_skill(skills, tc.args)
     if tc.name in FS_TOOL_SCHEMAS:
         target = tc.args.get("path") or tc.args.get("pattern") or ""
         print(f"  [tool] {tc.name} {target}".rstrip())

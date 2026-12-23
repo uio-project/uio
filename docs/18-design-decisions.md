@@ -36,6 +36,12 @@ and integrations is the right one.
 
 Newest first.
 
+**2026-12-23 — Select Agent Skills by name and read them locally (core, #381).**
+A project can hold skills for several tools. Each definition names the ones
+its run needs, so installing a folder changes no prompt on its own. The existing
+paged file reader can use a single skill as its root. Keeping registry checkouts
+local lets the same reader handle both sources without fetching code during a run.
+
 **2026-12-14 — Roadmap re-cut: fenced jobs on any forge; no serve, no fleet (core, #369).**
 The July roadmap (the 2026-07-01 entry below) aimed at a fleet-capable 1.0, and
 this entry replaces its serve and fleet architecture and the governance gate of

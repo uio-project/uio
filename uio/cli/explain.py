@@ -13,10 +13,11 @@ from pathlib import Path
 import click
 
 from uio.config import load_config
+from uio.core.agent_skills import load_skills
 from uio.core.attribution import build_attribution_instructions
 from uio.core.identities import KNOWN_ROLES
 from uio.core.memory import build_memory_section
-from uio.core.runner import _build_context_section, _build_preamble
+from uio.core.runner import _build_context_section, _build_preamble, resolve_builtin_tools
 from uio.schema.parser import parse_definition_file
 
 # Marker strings used to annotate each section.
@@ -61,7 +62,12 @@ def _explain_definition(
     vcs_provider: str | None = None
     if role in KNOWN_ROLES or "vcs" in _caps:
         vcs_provider = frontmatter.get("vcs-provider", "github")
-    preamble = _build_preamble(has_mcp=True, vcs_provider=vcs_provider)
+    preamble = _build_preamble(
+        has_mcp=True,
+        vcs_provider=vcs_provider,
+        builtin=resolve_builtin_tools(frontmatter),
+        skills=load_skills(frontmatter, cfg),
+    )
 
     # --- attribution (only for vcs-identity agents) ---
     attribution_block = ""

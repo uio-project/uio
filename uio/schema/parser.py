@@ -34,6 +34,7 @@ KNOWN_FRONTMATTER_KEYS: frozenset[str] = frozenset(
         "schema",
         "extends",
         "builtin-tools",
+        "skills",
     ]
 )
 

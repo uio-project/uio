@@ -52,6 +52,7 @@ vcs-identity: planner
 | `vcs-identity` | `planner` \| `coder` \| `reviewer` \| `closer` | No | — | VCS App identity to obtain for this agent's repository operations — see below |
 | `vcs-provider` | `github` \| `gitlab` | No | `github` | VCS platform targeted by `vcs-identity`; controls which MCP tool aliases are injected |
 | `max_tokens` | integer | No | `16000` | Overrides `runtime.anthropic_max_tokens` for this agent; Anthropic provider only — see [`max_tokens`](#max_tokens) below |
+| `skills` | list of strings | No | `[]` | [Agent Skills](#skills) this run can read |
 | `builtin-tools` | list of strings | No | `[run_command]` | The built-in tools the agent is offered — see [`builtin-tools`](#builtin-tools) below |
 | `guardrails` | mapping | No | — | Cost, turn, and tool guardrails — see [`guardrails`](#guardrails) below |
 | `context` | string or list of strings | No | — | Glob pattern(s) whose matching files are injected as a `## Context` block in the system prompt; de-duplicated and truncated at `runtime.context_max_tokens` (default 8000) tokens — see [`context`](#context) below |
@@ -241,6 +242,40 @@ guardrails:
     - "run_command"
 ---
 ```
+
+### `skills`
+
+To reuse an [Agent Skill](https://agentskills.io/specification) already in
+`.agents/skills/report/SKILL.md`, name its folder in `.uio/agents/writer.agent.md`.
+
+```markdown
+---
+name: writer
+description: Draft a report outline.
+skills: [report]
+builtin-tools: []
+---
+Read the report instructions and outline the required sections.
+```
+
+Run `uio validate` to check the frontmatter, instructions and references.
+Preview the selected names and descriptions with `uio explain agent writer --raw`.
+With a provider configured, `uio agent run writer --no-mcp` offers just `read_skill`.
+The reader takes
+`name` for the instructions and optionally `path` for a text file such as
+`references/columns.md` under that skill. It returns numbered lines and accepts
+`offset` and `limit`. Omit `offset` for the first page, then use the next line
+number shown. Line numbers include the skipped header. It never executes a script. A skill's `allowed-tools`
+cannot grant a shell. Omitting `builtin-tools` keeps the usual shell default.
+
+uio looks for `<name>/SKILL.md` under `.uio/skills`, `.agents/skills`,
+`.claude/skills` and `.github/skills` in that order, then in enabled
+[local registry checkouts](11-registry.md#configuring-registries). The first
+match wins. To replace the project search paths, set `agent_skills = ["team/skills"]`
+under `[dirs]` in `uio.toml`. Keep all paths inside the project.
+
+The same field works in `.skill.md` and `.prompt.md` definitions, including when
+a workflow runs one. Existing `.skill.md` files still run with `uio skill run`.
 
 ### `builtin-tools`
 

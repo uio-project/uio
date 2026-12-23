@@ -81,6 +81,7 @@ enabled = true
 | `url` | required | Git repo HTTPS URL |
 | `ref` | `main` | Branch name, tag, or commit SHA |
 | `enabled` | `true` | Skip this registry when `false` |
+| `skills_dir` | unset | Project-relative path to [Agent Skill folders](04-frontmatter.md#skills) in a local checkout. For example, set `skills_dir = "vendor/my-team/skills"` after checking out the registry under `vendor/my-team`. The reader uses the files on disk and never fetches `url` or resolves `ref`. |
 | `cache_ttl_hours` | 24 | How many hours the cached manifest is considered fresh |
 
 ---

@@ -23,6 +23,7 @@ from uio.cli.registry import registry_group
 from uio.cli.skill import skill_group
 from uio.cli.workflow import workflow_group
 from uio.config import load_config
+from uio.core.agent_skills import read_metadata, select_folders, skill_folders
 from uio.examples import EXAMPLES
 from uio.registry.manifest import validate_manifest
 from uio.schema.parser import (
@@ -215,6 +216,17 @@ def validate_cmd(strict: bool) -> None:
     total = 0
     all_definition_paths: list[str] = []
 
+    try:
+        folders = skill_folders(cfg)
+    except ValueError as exc:
+        raise click.ClickException(str(exc)) from exc
+    for folder in folders.values():
+        total += 1
+        try:
+            read_metadata(folder, validate=True)
+        except ValueError as exc:
+            errors.append(str(exc))
+
     for directory, pattern in agent_skill_prompt_patterns:
         for path in sorted(glob(f"{directory}/{pattern}")):
             total += 1
@@ -225,6 +237,11 @@ def validate_cmd(strict: bool) -> None:
                 errors.append(f"{path}: could not parse: {e}")
                 continue
             errors.extend(validate_definition(path, fm))
+            if "skills" in fm:
+                try:
+                    select_folders(fm["skills"], folders)
+                except ValueError as exc:
+                    errors.append(f"{path}: {exc}")
             warnings.extend(check_unknown_keys(path, fm))
             warnings.extend(check_identity_env(path, fm))
             warnings.extend(check_heading_format(path, fm, body))
