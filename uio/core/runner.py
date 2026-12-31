@@ -32,7 +32,7 @@ from uio.core.memory import build_memory_section, clear_session_memory, estimate
 from uio.core.routing import infer_complexity, select_model, select_provider_chain
 from uio.core.tools import BUILTIN_TOOLS, DEFAULT_BUILTIN_TOOLS, DEFAULT_TIMEOUT, execute_tool
 from uio.core.vcs import build_tool_alias_section
-from uio.schema.parser import parse_definition_file
+from uio.schema.parser import load_definition
 
 
 class GuardrailError(Exception):
@@ -650,7 +650,7 @@ def run_agent(
     if not os.path.exists(definition_path):
         raise ValueError(f"Error: definition not found at {definition_path}")
 
-    frontmatter, body = parse_definition_file(definition_path)
+    frontmatter, body = load_definition(definition_path)
 
     output_schema: dict | None = _resolve_output_schema(frontmatter, definition_path)
 
@@ -722,6 +722,8 @@ def run_agent(
     _agent_header = f"# Agent: {frontmatter.get('name', agent_name)}\n\n{body}"
     try:
         last_error: Exception | None = None
+        # What the attempts on earlier providers cost: max_cost_usd is for the whole run.
+        spent_before = 0.0
         for candidate_provider in provider_chain:
             resolved_model = select_model(candidate_provider, resolved_complexity, model)
 
@@ -825,7 +827,7 @@ def run_agent(
                         return answer
 
                     if guardrail_max_cost is not None:
-                        running_cost = estimate_cost_usd(
+                        running_cost = spent_before + estimate_cost_usd(
                             candidate_provider,
                             resolved_model,
                             totals.prompt,
@@ -924,6 +926,23 @@ def run_agent(
                 _ledger()
                 raise
             except Exception as e:
+                # What this attempt spent is paid for: it goes into the ledger under this
+                # provider and model, and counts toward max_cost_usd on the next provider.
+                if totals.prompt or totals.completion or totals.cache_read or totals.cache_write:
+                    _ledger()
+                    spent_before += estimate_cost_usd(
+                        candidate_provider,
+                        resolved_model,
+                        totals.prompt,
+                        totals.completion,
+                        totals.cache_read,
+                        totals.cache_write,
+                    )
+                if guardrail_max_cost is not None and spent_before >= guardrail_max_cost:
+                    raise GuardrailError(
+                        f"max_cost_usd {guardrail_max_cost} reached after {candidate_provider}"
+                        f" failed mid-run: {e} (running cost ${spent_before:.6f})"
+                    ) from e
                 print(
                     f"  [router] {candidate_provider} failed mid-run: {e}. Trying next...",
                     file=sys.stderr,

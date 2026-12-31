@@ -68,7 +68,7 @@ Errors that trigger a retry (matched by substring):
 - `RESOURCE_EXHAUSTED` (Gemini quota)
 - `rate limit`
 
-If both retries fail (3 total attempts exhausted), the error is treated as non-transient and the runner falls through to the next provider. If every provider in the chain is exhausted, uio raises `ProviderExhaustedError` and exits with a summary of the last error.
+If both retries fail (3 total attempts exhausted), the error is treated as non-transient and the runner falls through to the next provider. What the failed attempt had spent is written to the cost ledger under its own provider and model, and counts toward the definition's `max_cost_usd`: when that cap is already reached, no further provider is tried and the run ends with the guardrail's error. If every provider in the chain is exhausted, uio raises `ProviderExhaustedError` and exits with a summary of the last error.
 
 ### A reply the provider ended early
 

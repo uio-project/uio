@@ -203,6 +203,20 @@ def resolve_inheritance(
     return merged_fm, merged_body
 
 
+def load_definition(path: str) -> tuple[dict, str]:
+    """Return the (frontmatter, body) a run of *path* uses, with its ``extends:`` chain merged.
+
+    A parent that cannot be found, or a cycle, raises ``ValueError``: the run must end before a
+    provider is called, never go on with the child alone. ``uio validate`` checks the file itself
+    and reads it with ``parse_definition_file``.
+    """
+    frontmatter, body = parse_definition_file(path)
+    try:
+        return resolve_inheritance(path, frontmatter, body)
+    except FileNotFoundError as exc:
+        raise ValueError(f"Error: {exc}") from exc
+
+
 def check_inheritance_cycles(paths: list[str]) -> list[str]:
     """Return warning strings for any inheritance cycles found across *paths*.
 

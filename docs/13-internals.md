@@ -153,7 +153,7 @@ Startup sequence:
 
 Execution flow:
 
-1. Read and parse the definition file (`parse_definition_file`)
+1. Read and parse the definition file, with its `extends:` parents merged in (`load_definition`); a parent that cannot be found, or a cycle, raises `ValueError` before any provider is called
 2. Build the provider chain (`select_provider_chain`)
 3. Infer complexity and select model (`infer_complexity`, `select_model`)
 4. Start MCP clients (`make_mcp_clients(mcp_cfg)`) — returns a `dict[str, MCPClient]`; empty when `--no-mcp` is passed
@@ -171,7 +171,7 @@ Execution flow:
 
 The loop is shared between agents, skills and prompts.
 
-**Transient-error retry:** Each `client.chat()` call is wrapped in a retry loop (`_MAX_CHAT_RETRIES = 3`, backoff `[5, 15, 30]` seconds). Errors whose string representation contains `503`, `429`, `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, `Too Many Requests`, or `rate limit` are considered retryable (`_is_retryable`). The loop runs at most 3 attempts (attempt indices 0, 1, 2), but the sleep is only applied when `attempt < _MAX_CHAT_RETRIES - 1` (i.e., `attempt < 2`), so only the 5 s and 15 s backoff values are ever used — the 30 s entry is never reached. After all 3 attempts fail, the exception propagates and the outer provider-failover loop tries the next provider in the chain. If the chain is exhausted, `ProviderExhaustedError` is raised.
+**Transient-error retry:** Each `client.chat()` call is wrapped in a retry loop (`_MAX_CHAT_RETRIES = 3`, backoff `[5, 15, 30]` seconds). Errors whose string representation contains `503`, `429`, `UNAVAILABLE`, `RESOURCE_EXHAUSTED`, `Too Many Requests`, or `rate limit` are considered retryable (`_is_retryable`). The loop runs at most 3 attempts (attempt indices 0, 1, 2), but the sleep is only applied when `attempt < _MAX_CHAT_RETRIES - 1` (i.e., `attempt < 2`), so only the 5 s and 15 s backoff values are ever used — the 30 s entry is never reached. After all 3 attempts fail, the exception propagates and the outer provider-failover loop tries the next provider in the chain. An attempt that used tokens before it failed writes its own ledger entry, under its provider and model, and what it cost counts toward `max_cost_usd` for the rest of the run: when that cap is already reached, no further provider is tried and `GuardrailError` is raised. If the chain is exhausted, `ProviderExhaustedError` is raised.
 
 ---
 
