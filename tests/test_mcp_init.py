@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from click.testing import CliRunner
 
 from uio.cli.main import main
@@ -209,6 +210,78 @@ def test_global_merges_existing_claude_settings(tmp_path):
     assert settings["theme"] == "dark"
     assert "other" in settings["mcpServers"]
     assert "github" in settings["mcpServers"]
+
+
+def _run_global(fake_home: Path, extra: list[str] | None = None) -> object:
+    runner = CliRunner()
+    with runner.isolated_filesystem():
+        Path("uio.toml").write_text(_TOML_GITHUB)
+        with patch("uio.cli.mcp.Path.home", return_value=fake_home):
+            return runner.invoke(
+                main,
+                ["mcp", "init", "--for", "claude", "--global"] + (extra or []),
+                catch_exceptions=False,
+            )
+
+
+_UNUSABLE_SETTINGS = [
+    (b'{"theme": "dark",}', "not valid JSON"),
+    (b"\xff\xfe{}", "not UTF-8"),
+    (b'["theme"]', "not an object"),
+    (b'{"theme": "dark", "mcpServers": []}', "mcpServers is not an object"),
+]
+
+
+@pytest.mark.parametrize("content,reason", _UNUSABLE_SETTINGS)
+@pytest.mark.parametrize("extra", [[], ["--force"], ["--dry-run"]])
+def test_global_leaves_unusable_settings_untouched(tmp_path, content, reason, extra):
+    fake_home = tmp_path / "home"
+    settings_path = fake_home / ".claude" / "settings.json"
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_bytes(content)
+
+    result = _run_global(fake_home, extra)
+
+    assert result.exit_code == 1
+    assert str(settings_path) in result.output
+    assert reason in result.output
+    assert settings_path.read_bytes() == content
+    assert [p.name for p in settings_path.parent.iterdir()] == ["settings.json"]
+
+
+def test_global_empty_settings_counts_as_none(tmp_path):
+    fake_home = tmp_path / "home"
+    settings_path = fake_home / ".claude" / "settings.json"
+    settings_path.parent.mkdir(parents=True)
+    settings_path.write_bytes(b"")
+
+    result = _run_global(fake_home)
+
+    assert result.exit_code == 0
+    assert "github" in json.loads(settings_path.read_text())["mcpServers"]
+
+
+def test_global_merge_keeps_mode_and_follows_symlink(tmp_path):
+    fake_home = tmp_path / "home"
+    dotfiles = tmp_path / "dotfiles"
+    dotfiles.mkdir()
+    real = dotfiles / "settings.json"
+    real.write_text(json.dumps({"theme": "dark", "permissions": {"allow": ["Bash(ls)"]}}))
+    real.chmod(0o600)
+    (fake_home / ".claude").mkdir(parents=True)
+    link = fake_home / ".claude" / "settings.json"
+    link.symlink_to(real)
+
+    result = _run_global(fake_home)
+
+    assert result.exit_code == 0
+    assert link.is_symlink()
+    settings = json.loads(real.read_text())
+    assert settings["theme"] == "dark"
+    assert settings["permissions"] == {"allow": ["Bash(ls)"]}
+    assert "github" in settings["mcpServers"]
+    assert real.stat().st_mode & 0o777 == 0o600
+    assert sorted(p.name for p in dotfiles.iterdir()) == ["settings.json"]
 
 
 def test_global_with_vscode_exits_nonzero():
