@@ -17,7 +17,7 @@ from uio.core.attribution import build_attribution_instructions
 from uio.core.identities import KNOWN_ROLES
 from uio.core.memory import build_memory_section
 from uio.core.runner import _build_context_section, _build_preamble
-from uio.schema.parser import parse_definition_file
+from uio.schema.parser import load_definition
 
 # Marker strings used to annotate each section.
 _MARKER_PREAMBLE = "--- preamble ---"
@@ -45,7 +45,7 @@ def _explain_definition(
     if not Path(definition_path).exists():
         raise click.ClickException(f"{kind} not found: {definition_path}")
 
-    frontmatter, body = parse_definition_file(definition_path)
+    frontmatter, body = load_definition(definition_path)
 
     # --- preamble ---
     # Use has_mcp=True so the preamble shows the full MCP-available variant,

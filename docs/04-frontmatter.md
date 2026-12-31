@@ -224,7 +224,7 @@ Optional cost, turn, and tool-blocking limits that apply to a single agent defin
 
 | Sub-key | Type | Description |
 |---|---|---|
-| `max_cost_usd` | float | Abort the run if cumulative USD cost exceeds this value. The cost is checked after each tool-call turn using the provider's token pricing. |
+| `max_cost_usd` | float | Abort the run if cumulative USD cost exceeds this value. The cost is checked after each tool-call turn using the provider's token pricing, and includes what attempts on earlier providers of the same run cost. |
 | `max_turns` | integer | Cap the number of tool-call turns for this agent. Overrides the global `runtime.max_turns` setting. |
 | `deny_tools` | list of strings | Glob patterns matched against tool names. Any tool whose name matches a pattern is blocked; the run continues and the tool call returns an error result instead of executing. |
 | `final_turn` | boolean | When the run reaches its turn cap, ask the model once more with every tool turned off, so it answers from what it has found instead of ending with nothing. Default `false`. |
@@ -390,7 +390,7 @@ extends: base-reviewer
 Only check for security issues. Ignore style and formatting entirely.
 ```
 
-`uio validate` resolves all inheritance chains and warns on cycles or unresolvable parents. Multi-level chains (A → B → C) are supported.
+A run uses the merged definition: its guardrails, built-in tools, identity, timeout and body are the merged ones, and `uio explain` shows them. A run whose parent cannot be found, or whose chain is a cycle, ends with an error before any provider is called. `uio validate` resolves all inheritance chains and warns on cycles or unresolvable parents. Multi-level chains (A → B → C) are supported.
 
 > **Note:** `extends:` is accepted on `.skill.md` and `.prompt.md` definitions as well, with identical semantics.
 

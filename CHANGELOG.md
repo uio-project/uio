@@ -36,6 +36,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`extends:` is applied when a definition runs.** A child agent, skill or prompt ran with its
+  own frontmatter and body alone, without its parent's body, guardrails, built-in tools or
+  identity, and nothing said so. A run now uses the merged definition, as the frontmatter docs
+  describe it: `agent run`, `skill run`, `prompt run`, workflow steps, the definition's `timeout:`
+  lookup and `uio explain`. A parent that cannot be found, or a cycle, ends the run with an error
+  before any provider is called. `uio validate` still checks each file as it is written.
+- **What a provider spent before it failed mid-run is kept.** The attempt used to leave no ledger
+  entry, and `max_cost_usd` counted from zero again on the next provider. Such an attempt now
+  writes its own ledger entry, under its provider and model and with its own tokens only, and
+  `max_cost_usd` counts the whole run: when earlier attempts have already reached it, no further
+  provider is tried and the run ends with the guardrail's error.
 - Two settings the docs promised were never read:
   - **`LLM_PROVIDER`.** The environment variable now sets the default provider, as documented:
     the `--provider` flag wins over it, and it wins over `default_provider` in `uio.toml`. This

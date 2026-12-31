@@ -161,16 +161,21 @@ def resolve_timeout(flag: int | None, definition_path: str, cfg: dict) -> int:
     """Return the per-command shell timeout for a run of *definition_path*.
 
     Order: the ``--timeout`` flag, then the definition's ``timeout:``
-    frontmatter field, then ``timeout`` in ``uio.toml``.  A missing definition
-    file, or a ``timeout:`` that is not a whole number of seconds above zero,
-    falls through to ``uio.toml``; ``uio validate`` reports the latter.
+    frontmatter field, merged with its ``extends:`` parents, then ``timeout`` in
+    ``uio.toml``.  A missing definition file, or a ``timeout:`` that is not a
+    whole number of seconds above zero, falls through to ``uio.toml``;
+    ``uio validate`` reports the latter.  A parent that cannot be resolved also
+    falls through here: the run itself then ends with that error.
     """
     if flag:
         return flag
     if os.path.exists(definition_path):
-        from uio.schema.parser import is_valid_timeout, parse_definition_file
+        from uio.schema.parser import is_valid_timeout, load_definition
 
-        fm, _ = parse_definition_file(definition_path)
+        try:
+            fm, _ = load_definition(definition_path)
+        except ValueError:
+            return cfg["runtime"]["timeout"]
         value = fm.get("timeout")
         if is_valid_timeout(value):
             return value
