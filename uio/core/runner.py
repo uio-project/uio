@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import partial
+from functools import partial, wraps
 
 import fnmatch
 import glob as _glob
 import json
 import os
 import sys
+import threading
 import time
 from typing import Callable
 
@@ -221,6 +222,45 @@ def _inject_vcs_identity(frontmatter: dict) -> str | None:
             f"  Falling back to GITHUB_PERSONAL_ACCESS_TOKEN is not permitted for identity agents."
         ) from exc
     return role
+
+
+# What a run sets in the environment for its identity.
+_IDENTITY_ENV_VARS = ("GH_TOKEN", "_UIO_APP_IDENTITY_ACTIVE")
+_identity_env_lock = threading.Lock()
+_identity_env_runs = 0
+_identity_env_saved: dict[str, str | None] = {}
+
+
+def _restores_identity_env(func):
+    """Put back what a run set in the environment for its identity, however the run ends.
+
+    The steps of a workflow run in one process, so an App token left in ``GH_TOKEN`` would be the
+    token of every step after it. A ``GH_TOKEN`` that was set before the run is there again after
+    it, and one that was not is gone. Runs that overlap (``--foreach`` with concurrency) share the
+    environment: the first to start saves it, and the last to end puts it back."""
+
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        global _identity_env_runs
+        with _identity_env_lock:
+            if _identity_env_runs == 0:
+                _identity_env_saved.clear()
+                for name in _IDENTITY_ENV_VARS:
+                    _identity_env_saved[name] = os.environ.get(name)
+            _identity_env_runs += 1
+        try:
+            return func(*args, **kwargs)
+        finally:
+            with _identity_env_lock:
+                _identity_env_runs -= 1
+                if _identity_env_runs == 0:
+                    for name, value in _identity_env_saved.items():
+                        if value is None:
+                            os.environ.pop(name, None)
+                        else:
+                            os.environ[name] = value
+
+    return wrapper
 
 
 @dataclass
@@ -578,6 +618,7 @@ def _resolve_output_schema(frontmatter: dict, definition_path: str) -> dict | No
     )
 
 
+@_restores_identity_env
 def run_agent(
     agent_name: str,
     arg: str | None = None,

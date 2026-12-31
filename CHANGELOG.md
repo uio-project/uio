@@ -94,6 +94,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Internals: unknown frontmatter keys are warnings, the known-key list, the Anthropic client.
   - CLI reference: `prompt new`, `completion pwsh`, `cost --workflow`, and the ledger's
     `workflow` and `workflow_run_id` fields.
+- A GitHub token no longer goes further than it should:
+  - **The registry client sends it only to GitHub.** `GH_TOKEN`, `GITHUB_TOKEN` or
+    `GITHUB_PERSONAL_ACCESS_TOKEN` went as a bearer header to whatever host a registry named, and
+    a URL with `github.com` anywhere in it was taken for GitHub's. The token now goes only over
+    https to `github.com`, `api.github.com` and `raw.githubusercontent.com`, matched as the whole
+    host name, and it is not carried on to where a redirect points. The raw URL and the `--pin`
+    commit lookup decide by the host name too. A registry on another host is fetched without a
+    sign-in.
+  - **An App token ends with its run.** A run with `vcs-identity` set `GH_TOKEN` and
+    `_UIO_APP_IDENTITY_ACTIVE` and left them, so the later steps of a workflow, and the GitHub MCP
+    server they started, ran with the App's token. Both are now put back when the run ends,
+    however it ends: a `GH_TOKEN` set before is there again, and one that was not is gone.
 
 ## [0.2.1] - 2026-11-29
 

@@ -12,6 +12,7 @@ from click.testing import CliRunner
 from uio.cli.main import main
 from uio.cli.registry import registry_install_cmd, registry_update_cmd
 from uio.registry.manifest import (
+    _fetch_url,
     _raw_url,
     fetch_definition_content,
     fetch_manifest,
@@ -96,6 +97,111 @@ def test_raw_url_sha_ref():
     sha = "abc1234567890abcdef"
     url = _raw_url("https://github.com/owner/repo", sha, "registry.yaml")
     assert sha in url
+
+
+@pytest.mark.parametrize(
+    "repo_url",
+    [
+        "https://github.com.example.org/owner/repo",
+        "https://example.org/github.com/owner/repo",
+        "https://github.com@example.org/owner/repo",
+    ],
+)
+def test_raw_url_github_only_by_host(repo_url):
+    """Only a URL whose host is github.com is taken for GitHub's."""
+    url = _raw_url(repo_url, "main", "registry.yaml")
+    assert url == f"{repo_url}/main/registry.yaml"
+
+
+@pytest.mark.parametrize(
+    "repo_url",
+    [
+        "https://github.com/owner/repo/",
+        "https://www.github.com/owner/repo",
+        "https://GitHub.com/owner/repo",
+        "http://github.com/owner/repo",
+        "github.com/owner/repo",
+    ],
+)
+def test_raw_url_ways_to_write_a_github_registry(repo_url):
+    url = _raw_url(repo_url, "main", "registry.yaml")
+    assert url == "https://raw.githubusercontent.com/owner/repo/main/registry.yaml"
+
+
+# ── GitHub token ──────────────────────────────────────────────────────────────
+
+
+def _sent_request(url: str):
+    """The request _fetch_url hands to urlopen for *url*."""
+    with patch("urllib.request.urlopen", return_value=_mock_urlopen("x")) as mock_open:
+        _fetch_url(url)
+    return mock_open.call_args[0][0]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://github.com/owner/repo/raw/main/registry.yaml",
+        "https://api.github.com/repos/owner/repo/commits/main",
+        "https://raw.githubusercontent.com/owner/repo/main/registry.yaml",
+        "https://RAW.githubusercontent.com/owner/repo/main/registry.yaml",
+    ],
+)
+def test_token_sent_to_github_hosts(monkeypatch, url):
+    monkeypatch.setenv("GH_TOKEN", "secret-token")
+    req = _sent_request(url)
+    assert req.get_header("Authorization") == "Bearer secret-token"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://example.org/owner/repo/main/registry.yaml",
+        "https://github.com.example.org/owner/repo/main/registry.yaml",
+        "https://raw.githubusercontent.com.example.org/owner/repo/main/registry.yaml",
+        "https://github.com@example.org/owner/repo/main/registry.yaml",
+        "https://example.org/github.com/owner/repo/main/registry.yaml",
+        "http://raw.githubusercontent.com/owner/repo/main/registry.yaml",
+        "http://github.com/owner/repo/raw/main/registry.yaml",
+    ],
+)
+def test_token_not_sent_elsewhere(monkeypatch, url):
+    monkeypatch.setenv("GH_TOKEN", "secret-token")
+    monkeypatch.setenv("GITHUB_TOKEN", "secret-token")
+    monkeypatch.setenv("GITHUB_PERSONAL_ACCESS_TOKEN", "secret-token")
+    req = _sent_request(url)
+    assert not req.has_header("Authorization")
+
+
+def test_token_not_carried_on_by_redirect(monkeypatch):
+    """urllib builds the redirected request without the unredirected headers."""
+    import urllib.request
+
+    monkeypatch.setenv("GH_TOKEN", "secret-token")
+    req = _sent_request("https://raw.githubusercontent.com/owner/repo/main/registry.yaml")
+    assert req.has_header("Authorization")
+    redirected = urllib.request.HTTPRedirectHandler().redirect_request(
+        req, None, 302, "Found", {}, "https://example.org/elsewhere"
+    )
+    assert redirected is not None
+    assert not redirected.has_header("Authorization")
+
+
+def test_resolve_ref_sends_token_only_to_api_github(monkeypatch):
+    monkeypatch.setenv("GH_TOKEN", "secret-token")
+    with patch("urllib.request.urlopen", side_effect=OSError("fail")) as mock_open:
+        resolve_ref_to_sha(REG)
+    req = mock_open.call_args[0][0]
+    assert req.full_url.startswith("https://api.github.com/repos/uio-project/uio-registry/")
+    assert req.get_header("Authorization") == "Bearer secret-token"
+    assert req.get_header("Accept") == "application/vnd.github+json"
+
+
+def test_resolve_ref_none_for_lookalike_host():
+    reg = {"name": "x", "url": "https://github.com.example.org/owner/repo", "ref": "main"}
+    with patch("urllib.request.urlopen") as mock_open:
+        assert resolve_ref_to_sha(reg) is None
+    mock_open.assert_not_called()
 
 
 # ── fetch_manifest ────────────────────────────────────────────────────────────

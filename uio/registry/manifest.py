@@ -19,6 +19,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -28,15 +29,28 @@ import yaml
 DEFAULT_CACHE_DIR = Path.home() / ".cache" / "uio" / "registries"
 DEFAULT_TTL_HOURS = 24
 
+# The only hosts the GitHub token is sent to, and only over https.
+GITHUB_TOKEN_HOSTS = frozenset({"github.com", "api.github.com", "raw.githubusercontent.com"})
+
 
 # ── URL helpers ───────────────────────────────────────────────────────────────
+
+
+def _github_slug(url: str) -> str | None:
+    """``owner/repo`` of a registry on github.com; None for a URL on any other host.
+
+    Decided by the parsed host name. ``www.`` and a URL written without its scheme count too."""
+    parts = urllib.parse.urlsplit(url if "://" in url else f"https://{url}")
+    if parts.hostname not in ("github.com", "www.github.com"):
+        return None
+    return parts.path.strip("/")
 
 
 def _raw_url(repo_url: str, ref: str, path: str) -> str:
     """Convert a hosting URL to a raw-content URL for the given ref and path."""
     url = repo_url.rstrip("/")
-    if "github.com" in url:
-        slug = url.split("github.com/", 1)[1]
+    slug = _github_slug(url)
+    if slug is not None:
         return f"https://raw.githubusercontent.com/{slug}/{ref}/{path}"
     if "gitlab.com" in url:
         slug = url.split("gitlab.com/", 1)[1]
@@ -44,7 +58,11 @@ def _raw_url(repo_url: str, ref: str, path: str) -> str:
     return f"{url}/{ref}/{path}"
 
 
-def _auth_headers() -> dict[str, str]:
+def _auth_headers(url: str) -> dict[str, str]:
+    """The GitHub token for *url*: only over https, and only to one of GitHub's own hosts."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or (parts.hostname or "") not in GITHUB_TOKEN_HOSTS:
+        return {}
     token = (
         os.environ.get("GH_TOKEN")
         or os.environ.get("GITHUB_TOKEN")
@@ -53,8 +71,17 @@ def _auth_headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"} if token else {}
 
 
+def _request(url: str, headers: dict[str, str] | None = None) -> urllib.request.Request:
+    """A request for *url*. The token goes in as an unredirected header, so urllib does not
+    carry it on to wherever a redirect points."""
+    req = urllib.request.Request(url, headers=headers or {})
+    for name, value in _auth_headers(url).items():
+        req.add_unredirected_header(name, value)
+    return req
+
+
 def _fetch_url(url: str, timeout: int = 10) -> str:
-    req = urllib.request.Request(url, headers=_auth_headers())
+    req = _request(url)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read().decode()
 
@@ -165,15 +192,11 @@ def resolve_ref_to_sha(registry: dict[str, Any]) -> str | None:
     """
     url = registry["url"].rstrip("/")
     ref = registry.get("ref", "main")
-    if "github.com" not in url:
+    slug = _github_slug(url)
+    if slug is None:
         return None
-    slug = url.split("github.com/", 1)[1]
     api_url = f"https://api.github.com/repos/{slug}/commits/{ref}"
-    headers = {
-        "Accept": "application/vnd.github+json",
-        **_auth_headers(),
-    }
-    req = urllib.request.Request(api_url, headers=headers)
+    req = _request(api_url, {"Accept": "application/vnd.github+json"})
     try:
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = json.loads(resp.read())
