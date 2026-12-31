@@ -343,3 +343,113 @@ def test_no_identity_clears_app_identity_flag(monkeypatch):
     result = _inject_vcs_identity({})
     assert result is None
     assert "_UIO_APP_IDENTITY_ACTIVE" not in os.environ
+
+
+# ---------------------------------------------------------------------------
+# run_agent — the identity's token does not outlive the run
+# ---------------------------------------------------------------------------
+
+
+def _step(tmp_path, name: str, identity: str | None = None) -> dict:
+    """run_agent kwargs for one workflow step, with or without an identity."""
+    extra = f"vcs-identity: {identity}\n" if identity else ""
+    defn = tmp_path / f"{name}.agent.md"
+    defn.write_text(f"---\nname: {name}\n{extra}---\nDo the task.\n")
+    return {
+        "agent_name": name,
+        "definition_path": str(defn),
+        "no_mcp": True,
+        "ledger_path": str(tmp_path / "ledger.jsonl"),
+    }
+
+
+def _client_seeing_token(seen: list):
+    """A client that finishes at once and notes the GH_TOKEN it ran with."""
+    from uio.core.clients import LLMResponse
+
+    def chat(**kwargs):
+        seen.append(os.environ.get("GH_TOKEN"))
+        return LLMResponse(text="Done.", tool_calls=[])
+
+    client = MagicMock()
+    client.build_history.return_value = [{"role": "user", "content": "begin"}]
+    client.chat.side_effect = chat
+    client.usage = None
+    return client
+
+
+def _clients_seeing_token(seen: list):
+    """A make_client stand-in: every client it makes notes its GH_TOKEN in *seen*."""
+    return patch(
+        "uio.core.runner.make_client", side_effect=lambda *a, **kw: _client_seeing_token(seen)
+    )
+
+
+def _app_identity():
+    return (
+        patch("uio.providers.github.app.env_vars_present", return_value=True),
+        patch("uio.providers.github.app.get_token_for_identity", return_value="ghs_app_token"),
+    )
+
+
+def test_step_without_identity_sees_user_token_after_identity_step(tmp_path, monkeypatch):
+    """The App token of one step is gone before the next step, and the user's token is back."""
+    from uio.core.runner import run_agent
+
+    monkeypatch.setenv("GH_TOKEN", "user-token")
+    monkeypatch.delenv("_UIO_APP_IDENTITY_ACTIVE", raising=False)
+    seen: list = []
+    present, token = _app_identity()
+    with (
+        present,
+        token,
+        _clients_seeing_token(seen),
+        patch("uio.core.runner.select_provider_chain", return_value=["gemini"]),
+    ):
+        run_agent(**_step(tmp_path, "first", identity="coder"))
+        assert os.environ.get("GH_TOKEN") == "user-token"
+        assert "_UIO_APP_IDENTITY_ACTIVE" not in os.environ
+        run_agent(**_step(tmp_path, "second"))
+
+    assert seen == ["ghs_app_token", "user-token"]
+
+
+def test_step_without_identity_sees_user_token_after_failed_identity_step(tmp_path, monkeypatch):
+    """The same when the step with the identity fails."""
+    from uio.core.runner import ProviderExhaustedError, run_agent
+
+    monkeypatch.setenv("GH_TOKEN", "user-token")
+    monkeypatch.delenv("_UIO_APP_IDENTITY_ACTIVE", raising=False)
+    seen: list = []
+    present, token = _app_identity()
+    with present, token, patch("uio.core.runner.select_provider_chain", return_value=["gemini"]):
+        with patch("uio.core.runner.make_client", side_effect=RuntimeError("down")):
+            with pytest.raises(ProviderExhaustedError):
+                run_agent(**_step(tmp_path, "first", identity="coder"))
+        assert os.environ.get("GH_TOKEN") == "user-token"
+        assert "_UIO_APP_IDENTITY_ACTIVE" not in os.environ
+        with _clients_seeing_token(seen):
+            run_agent(**_step(tmp_path, "second"))
+
+    assert seen == ["user-token"]
+
+
+def test_identity_token_gone_after_run_when_user_had_none(tmp_path, monkeypatch):
+    """A GH_TOKEN that was not set before the run is not set after it."""
+    from uio.core.runner import run_agent
+
+    monkeypatch.delenv("GH_TOKEN", raising=False)
+    monkeypatch.delenv("_UIO_APP_IDENTITY_ACTIVE", raising=False)
+    seen: list = []
+    present, token = _app_identity()
+    with (
+        present,
+        token,
+        _clients_seeing_token(seen),
+        patch("uio.core.runner.select_provider_chain", return_value=["gemini"]),
+    ):
+        run_agent(**_step(tmp_path, "first", identity="coder"))
+
+    assert seen == ["ghs_app_token"]
+    assert "GH_TOKEN" not in os.environ
+    assert "_UIO_APP_IDENTITY_ACTIVE" not in os.environ

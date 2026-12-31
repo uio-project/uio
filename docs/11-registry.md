@@ -203,7 +203,7 @@ uio constructs raw file URLs from the registry's HTTPS URL and `ref`:
 | `gitlab.com` | `https://gitlab.com/{owner}/{repo}/-/raw/{ref}/{path}` |
 | Other | `{url}/{ref}/{path}` (direct path append) |
 
-GitHub authentication uses `GITHUB_PERSONAL_ACCESS_TOKEN` or `GITHUB_TOKEN` for both manifest fetches and definition file fetches, enabling private registry repositories.
+GitHub authentication uses `GH_TOKEN`, `GITHUB_TOKEN` or `GITHUB_PERSONAL_ACCESS_TOKEN` (the first one set) for manifest fetches, definition file fetches and the `--pin` commit lookup, enabling private registry repositories on GitHub. The token is sent only over `https`, and only to `github.com`, `api.github.com` and `raw.githubusercontent.com`, matched as the whole host name of the URL. It is not carried on when a request is redirected. A registry on any other host is fetched without a sign-in: uio has no way yet to authenticate to it, so such a registry must be readable without one.
 
 ---
 
@@ -240,4 +240,4 @@ The repository at `https://github.com/uio-project/uio-registry` is the official 
 - The trust model is identical to `pip install`: you are trusting the definition author. Read installed definitions before running them.
 - `uio validate` runs after every `install` and warns on unknown frontmatter keys, which can catch injected or malformed metadata.
 - Pinning to a commit SHA is the safest option for production use — mutable branch refs can change after install.
-- For private registries, the `GITHUB_TOKEN` must have `contents: read` on the registry repository.
+- For private registries on GitHub, the `GITHUB_TOKEN` must have `contents: read` on the registry repository.
