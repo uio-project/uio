@@ -67,6 +67,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **A memory file without `name:` is named after its file without `.memory.md`**:
     `project-context.memory.md` is `project-context`, in `uio memory list`, `view` and `clear`
     and in the `## Persistent Memory` heading. It used to be `project-context.memory`.
+- **`uio mcp init --for claude --global` no longer overwrites settings it cannot read.** A
+  `~/.claude/settings.json` that was not readable, not UTF-8, not JSON, or not a JSON object was
+  taken for empty and written back with `mcpServers` alone, so one stray comma cost the user every
+  other setting. Such a file, or one whose `mcpServers` is not an object, is now left as it is and
+  the command ends with an error that names the file and the reason (exit status 1), with
+  `--force` and `--dry-run` as well. An empty file still counts as no settings. The merged file
+  is written beside the old one and takes its place in one step, so an interrupted write leaves
+  the old file whole; it keeps its mode, and a symbolic link at that path is followed.
 - A path that cannot be one (a NUL byte in it, or a number) is answered with an error by the file
   tools. It used to raise, which the run took for a failure of the provider and went on to the next
   one in the chain (#374).

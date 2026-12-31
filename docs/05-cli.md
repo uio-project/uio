@@ -466,6 +466,8 @@ uio mcp init --for vscode --dry-run       # print target path without writing
 
 Exit code: 0 on success, 1 if no `[mcp.*]` sections are found in `uio.toml`.
 
+With `--global`, a `~/.claude/settings.json` that is there but cannot be used (not readable, not UTF-8, not JSON, not a JSON object, or with an `mcpServers` that is not an object) is never written: the command names the file and the reason and exits with 1, with `--force` and `--dry-run` alike. An empty file counts as no settings. The merged file replaces the old one in one step, keeps its mode, and is written where a symbolic link at that path points.
+
 `.mcp.json` is added to `.gitignore` automatically by `uio init` if a `.gitignore` already exists, because secret references vary per developer.
 
 See [MCP Integration](08-mcp.md) for full context on configuring and using MCP servers.

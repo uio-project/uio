@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
+import secrets
 import shlex
+import shutil
 from pathlib import Path
 
 import click
@@ -69,13 +72,61 @@ def _write_claude(mcp_cfg: dict, dest: Path, force: bool, dry_run: bool) -> None
     _write_json(dest, output, force, dry_run)
 
 
+def _unusable(path: Path, reason: str) -> click.ClickException:
+    return click.ClickException(f"Cannot use {path}: {reason}. It was left as it is.")
+
+
+def _read_settings(settings_path: Path) -> dict:
+    """The settings held in ``settings_path``; an absent or empty file holds none.
+
+    A file that is there and cannot be used ends the command: writing it with ``mcpServers``
+    alone would cost the user every other setting in it.
+    """
+    if not settings_path.exists():
+        return {}
+    try:
+        text = settings_path.read_bytes().decode("utf-8")
+    except OSError as exc:
+        raise _unusable(settings_path, f"it cannot be read ({exc.strerror or exc})") from None
+    except UnicodeDecodeError:
+        raise _unusable(settings_path, "it is not UTF-8 text") from None
+    if not text.strip():
+        return {}
+    try:
+        existing = json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise _unusable(settings_path, f"it is not valid JSON ({exc})") from None
+    if not isinstance(existing, dict):
+        raise _unusable(settings_path, "it holds JSON that is not an object")
+    if not isinstance(existing.get("mcpServers", {}), dict):
+        raise _unusable(settings_path, "its mcpServers is not an object")
+    return existing
+
+
+def _replace_file(path: Path, content: str) -> None:
+    """Write ``content`` to ``path``, whole or not at all.
+
+    A symbolic link is followed, so a file kept in a dotfiles repository stays there. The new
+    content goes to a file beside the target that then takes its name in one step, so a write
+    that is interrupted leaves the old file whole; the old file's mode is kept.
+    """
+    target = path.resolve()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.parent / f".{target.name}.uio-{secrets.token_hex(8)}.tmp"
+    try:
+        with open(temp, "x", encoding="utf-8") as handle:
+            if target.exists():
+                shutil.copymode(target, temp)
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def _merge_claude_global(mcp_cfg: dict, settings_path: Path, force: bool, dry_run: bool) -> None:
-    existing: dict = {}
-    if settings_path.exists():
-        try:
-            existing = json.loads(settings_path.read_text())
-        except Exception:
-            pass
+    existing = _read_settings(settings_path)
 
     servers: dict = existing.get("mcpServers", {})
     changed = False
@@ -91,8 +142,7 @@ def _merge_claude_global(mcp_cfg: dict, settings_path: Path, force: bool, dry_ru
 
     if changed and not dry_run:
         existing["mcpServers"] = servers
-        settings_path.parent.mkdir(parents=True, exist_ok=True)
-        settings_path.write_text(json.dumps(existing, indent=2) + "\n")
+        _replace_file(settings_path, json.dumps(existing, indent=2) + "\n")
 
 
 def _write_vscode(mcp_cfg: dict, dest: Path, force: bool, dry_run: bool) -> None:
